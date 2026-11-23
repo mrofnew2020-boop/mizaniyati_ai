@@ -147,7 +147,7 @@ class ExpensesScreen extends StatelessWidget {
                   Text(CurrencyFormatter.formatInt(cap.cap),
                     style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                   const Spacer(),
-                  Text('\${(cap.ratio * 100).toStringAsFixed(0)}%',
+                  Text('${(cap.ratio * 100).toStringAsFixed(0)}%',
                     style: TextStyle(
                       color: cap.ratio >= 1 ? AppColors.danger : AppColors.textSecondary,
                       fontSize: 12, fontWeight: FontWeight.w700)),
@@ -170,7 +170,7 @@ class ExpensesScreen extends StatelessWidget {
           backgroundColor: AppColors.cardElevated,
           title: const Text('حذف التصنيف',
             style: TextStyle(color: AppColors.textPrimary)),
-          content: Text('حذف "\${c.name}" نهائياً؟',
+          content: Text('حذف "${c.name}" نهائياً؟',
             style: TextStyle(color: AppColors.textSecondary)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
@@ -200,7 +200,7 @@ class ExpensesScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('لدى "\${c.name}" \$count مصروفاً. اختر تصنيفاً لنقلها:',
+              Text('لدى "${c.name}" \$count مصروفاً. اختر تصنيفاً لنقلها:',
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
               const SizedBox(height: 12),
               DropdownButtonFormField<ExpenseCategory>(

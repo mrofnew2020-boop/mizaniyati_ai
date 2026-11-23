@@ -82,7 +82,7 @@ class IncomeScreen extends StatelessWidget {
       itemBuilder: (_, i) {
         final e = p.periodEntries[i];
         return Dismissible(
-          key: Key('income-\${e.id}'),
+          key: Key('income-${e.id}'),
           background: Container(
             color: AppColors.danger,
             alignment: Alignment.centerRight,
@@ -137,7 +137,7 @@ class IncomeScreen extends StatelessWidget {
                           style: const TextStyle(color: AppColors.textPrimary,
                             fontWeight: FontWeight.w600)),
                         subtitle: Text(
-                          '\${s.type}\${s.payDay != null ? " · يوم \${s.payDay}" : ""}',
+                          '${s.type}${s.payDay != null ? " · يوم ${s.payDay}" : ""}',
                           style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                         trailing: IconButton(
                           icon: const Icon(Icons.archive_outlined,

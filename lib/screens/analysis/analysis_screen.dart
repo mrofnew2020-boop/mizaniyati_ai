@@ -46,7 +46,7 @@ class AnalysisScreen extends StatelessWidget {
                   CurrencyFormatter.formatShort(exp.periodTotal), AppColors.primaryPink)),
                 const SizedBox(width: 10),
                 Expanded(child: _stat('عدد التصنيفات',
-                  '\${exp.categoryTotals.length}', AppColors.primaryBlue)),
+                  '${exp.categoryTotals.length}', AppColors.primaryBlue)),
               ],
             ),
             const SizedBox(height: 24),
@@ -106,7 +106,7 @@ class AnalysisScreen extends StatelessWidget {
                 final pct = total > 0 ? values[i] / total * 100 : 0;
                 return PieChartSectionData(
                   value: values[i], color: colors[i % colors.length],
-                  radius: 55, title: '\${pct.toStringAsFixed(0)}%',
+                  radius: 55, title: '${pct.toStringAsFixed(0)}%',
                   titleStyle: const TextStyle(color: Colors.white,
                     fontWeight: FontWeight.w700, fontSize: 11));
               }))),
@@ -121,7 +121,7 @@ class AnalysisScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: colors[i % colors.length], shape: BoxShape.circle)),
                 const SizedBox(width: 6),
-                Text('\${labels[i]} (\${CurrencyFormatter.formatShort(values[i])})',
+                Text('${labels[i]} (${CurrencyFormatter.formatShort(values[i])})',
                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
               ]))),
         ],

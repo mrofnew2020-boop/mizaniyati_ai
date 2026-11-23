@@ -70,7 +70,7 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: AppColors.success,
-          content: Text('استوردت \${result.imported}، تخطيت \${result.skipped}')));
+          content: Text('استوردت ${result.imported}، تخطيت ${result.skipped}')));
       }
     }
   }
@@ -144,11 +144,11 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('من: \${p.memberName}',
+              Text('من: ${p.memberName}',
                 style: const TextStyle(color: AppColors.textPrimary,
                   fontSize: 15, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text('صُدّر: \${DateHelper.formatArabic(p.exportedAt)}',
+              Text('صُدّر: ${DateHelper.formatArabic(p.exportedAt)}',
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
               const SizedBox(height: 12),
               Row(children: [
@@ -180,8 +180,8 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
                   title: Text(c.category, style: const TextStyle(
                     color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                   subtitle: Text(
-                    '\${DateHelper.formatArabic(DateTime.parse(c.date))}'
-                    '\${c.matchedNote != null ? " · \${c.matchedNote}" : ""}',
+                    '${DateHelper.formatArabic(DateTime.parse(c.date))}'
+                    '${c.matchedNote != null ? " · ${c.matchedNote}" : ""}',
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   secondary: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -201,7 +201,7 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
         Padding(
           padding: const EdgeInsets.all(16),
           child: GradientButton(
-            label: 'استيراد \${_selected.length} مصروف',
+            label: 'استيراد ${_selected.length} مصروف',
             icon: Icons.download_done,
             onPressed: _selected.isEmpty ? null : _commit),
         ),
