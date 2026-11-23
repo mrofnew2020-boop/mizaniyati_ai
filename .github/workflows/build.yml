@@ -22,12 +22,14 @@ jobs:
         run: flutter create . --platforms=android --project-name=mizaniyati_ai
       - name: Add QUERY_ALL_PACKAGES
         run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          grep -q QUERY_ALL_PACKAGES \$MANIFEST || sed -i 's|</manifest>|    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>\n</manifest>|' \$MANIFEST
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "QUERY_ALL_PACKAGES" "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>\n</manifest>|' "$MANIFEST"
+          fi
       - name: Set Arabic label
         run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          sed -i 's|android:label="mizaniyati_ai"|android:label="ميزانيتي AI"|g' \$MANIFEST || true
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|android:label="mizaniyati_ai"|android:label="ميزانيتي AI"|g' "$MANIFEST" || true
       - name: Get dependencies
         run: flutter pub get
       - name: Build APK
