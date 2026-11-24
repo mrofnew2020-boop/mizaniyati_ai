@@ -6,11 +6,11 @@ import '../../../providers/app_state.dart';
 import '../../analysis/analysis_screen.dart';
 import '../../ai/ai_assistant_screen.dart';
 import '../../expenses/expenses_screen.dart';
+import '../../expenses/expense_history_screen.dart'; // تمت الإضافة هنا
 import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
 import '../../profile/profile_screen.dart';
-_item(context, icon: Icons.history, label: 'سجل المصروفات',
-    screen: const ExpenseHistoryScreen()),
+
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
 
@@ -62,6 +62,9 @@ class AppDrawer extends StatelessWidget {
                 screen: const IncomeScreen()),
               _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات',
                 screen: const ExpensesScreen()),
+              // تمت إضافة زر السجل هنا بالضبط
+              _item(context, icon: Icons.history, label: 'سجل المصروفات',
+                screen: const ExpenseHistoryScreen()),
               _item(context, icon: Icons.analytics_outlined, label: 'التحليل',
                 screen: const AnalysisScreen()),
               _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي',
