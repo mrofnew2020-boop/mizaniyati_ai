@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isManager = appState.isManager;
 
     return Scaffold(
-      extendBody: true, // مهم جداً لظهور التأثير الزجاجي للشريط السفلي
+      extendBody: true,
       appBar: AppBar(
         title: const Text('ميزانيتي AI'),
         actions: [
@@ -107,7 +107,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // بطاقة الحلقة مع تأثير الزجاج والتوهج
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 24),
@@ -169,7 +168,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       _emptyCard('لم تسجل أي مصروف بعد')
                     else
                       ...expense.recentExpenses.take(5).map(_expenseTile),
-                    // مسافة سفلية كبيرة لكي لا يغطي الشريط الزجاجي آخر عنصر
                     const SizedBox(height: 120),
                   ],
                 ),
@@ -281,6 +279,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(e.categoryNameSnapshot,
                   style: const TextStyle(color: AppColors.textPrimary,
                     fontSize: 14, fontWeight: FontWeight.w600)),
+                // عرض الملاحظة إذا وجدت
+                if (e.note != null && e.note!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(e.note!,
+                    style: const TextStyle(color: AppColors.primaryBlue,
+                      fontSize: 11, fontStyle: FontStyle.italic)),
+                ],
                 const SizedBox(height: 2),
                 Text(DateHelper.formatArabic(DateTime.parse(e.date)),
                   style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
@@ -340,6 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (cats.isEmpty) return;
     int? selectedCatId = cats.first.id;
     final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController(); // متحكم الملاحظات
 
     await showModalBottomSheet(
       context: context,
@@ -377,6 +383,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: const InputDecoration(
                   hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
               ),
+              const SizedBox(height: 12),
+              // خانة الملاحظات
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
+              ),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -385,10 +398,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     final amount = double.tryParse(amountCtrl.text.trim());
                     if (amount == null || amount <= 0) return;
                     final cat = cats.firstWhere((c) => c.id == selectedCatId);
+                    
                     final status = await context.read<ExpenseProvider>().addExpense(
-                      categoryId: cat.id!, categoryName: cat.name,
-                      amount: amount, date: DateTime.now(),
+                      categoryId: cat.id!, 
+                      categoryName: cat.name,
+                      amount: amount, 
+                      date: DateTime.now(),
+                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(), // تمرير الملاحظة
                       memberName: context.read<AppState>().userName);
+                      
                     if (!modalCtx.mounted) return;
                     Navigator.pop(modalCtx);
                     await _refreshAlerts();
