@@ -1,28 +1,34 @@
-import 'package:intl/intl.dart';
+name: mizaniyati_ai
+description: ميزانيتي AI - إدارة الميزانية الأسرية بذكاء
+publish_to: 'none'
+version: 1.0.0+1
 
-class CurrencyFormatter {
-  CurrencyFormatter._();
+environment:
+  sdk: '>=3.3.0 <4.0.0'
 
-  static final _fmt = NumberFormat('#,##0.00', 'en_US');
-  static final _fmtInt = NumberFormat('#,##0', 'en_US');
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  shared_preferences: ^2.3.2
+  fl_chart: ^0.69.0
+  intl: ^0.19.0
+  uuid: ^4.5.1
+  path_provider: ^2.1.4
+  share_plus: ^10.1.2
+  file_picker: ^8.1.4
+  image_picker: ^1.1.2
+  url_launcher: ^6.3.1
+  google_fonts: ^6.2.1
 
-  static String format(double amount) {
-    // إخفاء الأصفار العشرية إذا كان الرقم صحيحاً
-    if (amount == amount.roundToDouble()) {
-      return '${_fmtInt.format(amount)} ج.م';
-    }
-    return '${_fmt.format(amount)} ج.م';
-  }
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
 
-  static String formatInt(double amount) => '${_fmtInt.format(amount)} ج.م';
-
-  static String formatShort(double amount) {
-    if (amount.abs() >= 1000000) {
-      return '${(amount / 1000000).toStringAsFixed(1)}M ج.م';
-    }
-    if (amount.abs() >= 1000) {
-      return '${(amount / 1000).toStringAsFixed(1)}K ج.م';
-    }
-    return '${amount.toStringAsFixed(0)} ج.م';
-  }
-}
+flutter:
+  uses-material-design: true
