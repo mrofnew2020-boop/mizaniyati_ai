@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// لوحة ألوان ميزانيتي AI — الوضع الليلي الفخم
+/// لوحة ألوان ميزانيتي AI — النيون الفاخر
 class AppColors {
   AppColors._();
 
@@ -8,8 +8,11 @@ class AppColors {
   static const Color card           = Color(0xFF141A29);
   static const Color cardElevated   = Color(0xFF1C2438);
   static const Color divider        = Color(0xFF232C42);
-  static const Color primaryBlue    = Color(0xFF4DA3FF);
-  static const Color primaryPink    = Color(0xFFFF5C8A);
+  
+  // ألوان النيون الجديدة
+  static const Color primaryBlue    = Color(0xFF00F0FF); // أزرق سماوي مشع
+  static const Color primaryPink    = Color(0xFFFF007F); // زهري ماجنتا مشع
+  
   static const Color textPrimary    = Color(0xFFF5F7FA);
   static const Color textSecondary  = Color(0xFF9AA6BF);
   static const Color textMuted      = Color(0xFF5C6880);
