@@ -9,7 +9,8 @@ import '../../expenses/expenses_screen.dart';
 import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
 import '../../profile/profile_screen.dart';
-
+_item(context, icon: Icons.history, label: 'سجل المصروفات',
+    screen: const ExpenseHistoryScreen()),
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
 
