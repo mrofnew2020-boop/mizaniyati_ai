@@ -34,6 +34,42 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       _snack('يرجى إدخال الاسم');
       return;
     }
+
+    // طلب الرقم السري إذا كان مديراً
+    if (_selectedRole == AppConstants.roleManager) {
+      final pinCtrl = TextEditingController();
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.cardElevated,
+          title: const Text('الرقم السري للمدير', style: TextStyle(color: AppColors.textPrimary)),
+          content: TextField(
+            controller: pinCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            decoration: const InputDecoration(
+              hintText: 'أدخل الرقم السري (الافتراضي 1234)',
+              prefixIcon: Icon(Icons.lock_outline),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            TextButton(
+              onPressed: () {
+                if (pinCtrl.text == context.read<AppState>().pin) {
+                  Navigator.pop(ctx, true);
+                } else {
+                  _snack('الرقم السري غير صحيح');
+                }
+              },
+              child: const Text('دخول'),
+            ),
+          ],
+        ),
+      );
+      if (result != true) return;
+    }
+
     setState(() => _saving = true);
     final appState = context.read<AppState>();
     final profileProvider = context.read<ProfileProvider>();
