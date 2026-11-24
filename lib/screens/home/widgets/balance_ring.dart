@@ -27,7 +27,7 @@ class BalanceRing extends StatelessWidget {
             painter: _RingPainter(
               income: income,
               expense: expense,
-              stroke: 20,
+              stroke: 18, // تصغير سمك الخط قليلاً لتبدو أكثر دقة مع التوهج
             ),
           ),
           Column(
@@ -40,8 +40,8 @@ class BalanceRing extends StatelessWidget {
               Text(
                 CurrencyFormatter.formatShort(net),
                 style: TextStyle(
-                  color: net < 0 ? AppColors.danger : AppColors.textPrimary,
-                  fontSize: 26, fontWeight: FontWeight.w800),
+                  color: net < 0 ? AppColors.danger : Colors.white,
+                  fontSize: 28, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               Container(
@@ -52,7 +52,7 @@ class BalanceRing extends StatelessWidget {
                 child: Text('$percent% من الدخل',
                   textDirection: TextDirection.rtl,
                   style: const TextStyle(color: AppColors.primaryPink,
-                    fontSize: 11, fontWeight: FontWeight.w600)),
+                    fontSize: 11, fontWeight: FontWeight.w700)),
               ),
             ],
           ),
@@ -86,48 +86,57 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = stroke;
     canvas.drawCircle(center, radius, bgPaint);
 
-    // إذا لم يكن هناك دخل، لا نرسم أي شيء إضافي
     if (income <= 0) return;
 
     final expenseRatio = (expense / income).clamp(0.0, 1.0);
     final remainingRatio = 1.0 - expenseRatio;
+    
+    // زوايا الرسم (تبدأ من أعلى الحلقة)
+    const startAngle = -math.pi / 2;
+    final blueSweep = remainingRatio * 2 * math.pi;
+    final pinkSweep = expenseRatio * 2 * math.pi;
 
-    // 2. رسم القوس الأزرق (المتبقي من الدخل)
-    if (remainingRatio > 0) {
+    // --- رسم القوس الأزرق (المتبقي) ---
+    if (blueSweep > 0) {
+      // طبقة التوهج
+      final blueGlowPaint = Paint()
+        ..color = AppColors.primaryBlue.withOpacity(0.6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+      canvas.drawArc(rect, startAngle, blueSweep, false, blueGlowPaint);
+
+      // الطبقة الواضحة
       final bluePaint = Paint()
         ..color = AppColors.primaryBlue
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;
-
-      // نبدأ من أعلى الحلقة (-90 درجة)
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        remainingRatio * 2 * math.pi,
-        false,
-        bluePaint,
-      );
+      canvas.drawArc(rect, startAngle, blueSweep, false, bluePaint);
     }
 
-    // 3. رسم القوس الزهري/الأحمر (المصروفات)
-    if (expenseRatio > 0) {
-      final isOverBudget = expense > income;
-      
+    // --- رسم القوس الزهري (المصروفات) ---
+    if (pinkSweep > 0) {
+      final pinkColor = expense > income ? AppColors.danger : AppColors.primaryPink;
+      final pinkStartAngle = startAngle + blueSweep;
+
+      // طبقة التوهج
+      final pinkGlowPaint = Paint()
+        ..color = pinkColor.withOpacity(0.6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+      canvas.drawArc(rect, pinkStartAngle, pinkSweep, false, pinkGlowPaint);
+
+      // الطبقة الواضحة
       final pinkPaint = Paint()
-        ..color = isOverBudget ? AppColors.danger : AppColors.primaryPink
+        ..color = pinkColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;
-
-      // يبدأ القوس الزهري من حيث انتهى القوس الأزرق
-      canvas.drawArc(
-        rect,
-        -math.pi / 2 + (remainingRatio * 2 * math.pi),
-        expenseRatio * 2 * math.pi,
-        false,
-        pinkPaint,
-      );
+      canvas.drawArc(rect, pinkStartAngle, pinkSweep, false, pinkPaint);
     }
   }
 
