@@ -10,7 +10,7 @@ import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
 import '../../services/alerts_service.dart';
-import '../expenses/expenses_screen.dart';
+import '../expenses/expense_history_screen.dart'; // تم إضافة هذا الاستيراد
 import '../shared/widgets/app_drawer.dart';
 import 'widgets/balance_ring.dart';
 
@@ -140,7 +140,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (isManager)
                           TextButton(
                             onPressed: () => Navigator.push(context,
-                              MaterialPageRoute(builder: (_) => const ExpensesScreen())),
+                              // تم تغيير هذا السطر ليفتح شاشة السجل
+                              MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen())),
                             child: const Text('عرض الكل')),
                       ],
                     ),
@@ -387,5 +388,3 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
-// stub لاستخدام زر "عرض الكل" — يُستبدل باستيراد حقيقي في الجزء التالي
