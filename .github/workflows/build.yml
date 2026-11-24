@@ -16,7 +16,6 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
           
-      # الترقية إلى إصدار Flutter أحدث يحتوي على Kotlin حديث
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.1' 
@@ -25,17 +24,34 @@ jobs:
       - name: Create Android project
         run: flutter create . --platforms=android --project-name=mizaniyati_ai
         
+      - name: Fix Arabic Text Encoding
+        run: |
+          python -c "
+          import glob
+          replacements = {
+            'ط§ظ„طµط§ظپظٹ': 'الصافي', 'ط¬.ظ…': 'ج.م', 'ط§ظ„ط¯ط®ظ„': 'الدخل',
+            'ط§ظ„ظ…طµط±ظˆظپ': 'المصروف', 'ظ…ظˆط§طµظ„ط§طھ': 'مواصلات', 'ط¹ط±ط¶ ط§ظ„ظƒظ„': 'عرض الكل',
+            'ظ…ظ† ط§ظ„ط¯ط®ظ„': 'من الدخل', 'ظ…ظ† ط§ظ„ط´ظ‡ط±': 'من الشهر', 'ظ†ظˆظپظ…ط¨ط±': 'نوفمبر',
+            'ظٹظ†ط§ظٹط±': 'يناير', 'ظپط¨ط±ط§ظٹط±': 'فبراير', 'ظ…ط§ط±ط³': 'مارس', 'ط£ط¨ط±ظٹظ„': 'أبريل',
+            'ظ…ط§ظٹظˆ': 'مايو', 'ظٹظˆظ†ظٹظˆ': 'يونيو', 'ظٹظˆظ„ظٹظˆ': 'يوليو', 'ط£ط؛ط³ط·ط³': 'أغسطس',
+            'ط³ط¨طھظ…ط¨ط±': 'سبتمبر', 'ط£ظƒطھظˆط¨ط±': 'أكتوبر', 'ط¯ظٹط³ظ…ط¨ط±': 'ديسمبر',
+            'ط·ط¹ط§ظ…': 'طعام', 'ط¨ظ‚ط§ظ„ط©': 'بقالة', 'ظپظˆط§طھظٹط±': 'فواتير', 'ط¥ظٹط¬ط§ط±': 'إيجار',
+            'ظƒظ‡ط±ط¨ط§ط،': 'كهرباء', 'ط؛ط§ط²': 'غاز', 'ظ…ط§ط،': 'ماء', 'ط¥ظ†طھط±ظ†طھ': 'إنترنت',
+            'طµطط©': 'صحة', 'طھط¹ظ„ظٹظ…': 'تعليم', 'طھط±ظپظٹظ‡': 'ترفيه', 'ظ…ظ„ط§ط¨ط³': 'ملابس',
+            'ط£ط®ط±ظ‰': 'أخرى', 'ط«ط§ط¨طھ': 'ثابت', 'ظ…طھط؛ظٹط±': 'متغير'
+          }
+          for file in glob.glob('lib/**/*.dart', recursive=True):
+              with open(file, 'r', encoding='utf-8') as f: content = f.read()
+              for k, v in replacements.items(): content = content.replace(k, v)
+              with open(file, 'w', encoding='utf-8') as f: f.write(content)
+          "
+          
       - name: Add QUERY_ALL_PACKAGES
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "QUERY_ALL_PACKAGES" "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>\n</manifest>|' "$MANIFEST"
           fi
-          
-      - name: Set Arabic label
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|android:label="mizaniyati_ai"|android:label="ميزانيتي AI"|g' "$MANIFEST" || true
           
       - name: Get dependencies
         run: flutter pub get
