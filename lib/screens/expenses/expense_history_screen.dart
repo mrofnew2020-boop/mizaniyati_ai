@@ -14,7 +14,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final expProvider = context.watch<ExpenseProvider>();
-    final expenses = expProvider.periodExpenses; // مصروفات الشهر الحالي
+    final expenses = expProvider.periodExpenses;
 
     return Scaffold(
       appBar: AppBar(
@@ -61,10 +61,20 @@ class ExpenseHistoryScreen extends StatelessWidget {
                           style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontWeight: FontWeight.w600)),
-                      subtitle: Text(
-                        DateHelper.formatArabic(DateTime.parse(expense.date)),
-                        style: const TextStyle(
-                            color: AppColors.textMuted, fontSize: 12),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // عرض الملاحظة إذا وجدت
+                          if (expense.note != null && expense.note!.isNotEmpty)
+                            Text(expense.note!,
+                                style: const TextStyle(
+                                    color: AppColors.primaryBlue, fontSize: 12)),
+                          Text(
+                            DateHelper.formatArabic(DateTime.parse(expense.date)),
+                            style: const TextStyle(
+                                color: AppColors.textMuted, fontSize: 12),
+                          ),
+                        ],
                       ),
                       trailing: Text(
                         CurrencyFormatter.formatShort(expense.amount),
@@ -108,6 +118,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
     int? selectedCatId = expense.categoryId ?? (cats.isNotEmpty ? cats.first.id : null);
     final amountCtrl =
         TextEditingController(text: expense.amount.toStringAsFixed(0));
+    final noteCtrl = TextEditingController(text: expense.note ?? ''); // تعبئة الملاحظة الحالية
     DateTime date = DateTime.parse(expense.date);
 
     await showModalBottomSheet(
@@ -150,6 +161,13 @@ class ExpenseHistoryScreen extends StatelessWidget {
                     hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
               ),
               const SizedBox(height: 12),
+              // خانة الملاحظات
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                    hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
+              ),
+              const SizedBox(height: 12),
               InkWell(
                 onTap: () async {
                   final picked = await showDatePicker(
@@ -182,7 +200,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
                       categoryNameSnapshot: cat.name,
                       amount: amount,
                       date: DateHelper.toDbDate(date),
-                      note: expense.note,
+                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(), // تحديث الملاحظة
                       uuid: expense.uuid,
                       memberName: expense.memberName,
                       createdAt: expense.createdAt,
