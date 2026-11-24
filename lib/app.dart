@@ -6,6 +6,7 @@ import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/app_state.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/recorder/recorder_home_screen.dart';
 import 'screens/role_selection/role_selection_screen.dart';
 import 'screens/splash/splash_screen.dart';
 
@@ -42,6 +43,8 @@ class _RootRouter extends StatelessWidget {
     final appState = context.watch<AppState>();
     if (!appState.ready) return const SplashScreen();
     if (!appState.roleSelected) return const RoleSelectionScreen();
-    return const HomeScreen();
+    
+    // توجيه المستخدم حسب دوره
+    return appState.isManager ? const HomeScreen() : const RecorderHomeScreen();
   }
 }
