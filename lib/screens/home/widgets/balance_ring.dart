@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -30,7 +30,7 @@ class BalanceRing extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('ط§ظ„طµط§ظپظٹ',
+              const Text('الصافي',
                 style: TextStyle(color: AppColors.textSecondary,
                   fontSize: 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
@@ -46,7 +46,8 @@ class BalanceRing extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.primaryPink.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20)),
-                child: Text('$percent% ظ…ظ† ط§ظ„ط¯ط®ظ„',
+                child: Text('$percent% من الدخل', // النص الصحيح هنا
+                  textDirection: TextDirection.rtl,
                   style: const TextStyle(color: AppColors.primaryPink,
                     fontSize: 11, fontWeight: FontWeight.w600)),
               ),
@@ -94,4 +95,3 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(covariant _RingPainter oldDelegate) =>
       oldDelegate.ratio != ratio || oldDelegate.stroke != stroke;
 }
-
