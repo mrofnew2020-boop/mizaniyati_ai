@@ -10,8 +10,11 @@ import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
 import '../../services/alerts_service.dart';
-import '../expenses/expense_history_screen.dart'; // تم إضافة هذا الاستيراد
+import '../analysis/analysis_screen.dart';
+import '../expenses/expense_history_screen.dart';
+import '../income/income_screen.dart';
 import '../shared/widgets/app_drawer.dart';
+import '../shared/widgets/glass_bottom_nav.dart';
 import 'widgets/balance_ring.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -54,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isManager = appState.isManager;
 
     return Scaffold(
+      extendBody: true, // مهم جداً لظهور التأثير الزجاجي للشريط السفلي
       appBar: AppBar(
         title: const Text('ميزانيتي AI'),
         actions: [
@@ -83,6 +87,15 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       drawer: const AppDrawer(),
+      bottomNavigationBar: GlassBottomNav(
+        currentIndex: 0,
+        onTap: (index) {
+          if (index == 1) Navigator.push(context, MaterialPageRoute(builder: (_) => const IncomeScreen()));
+          if (index == 2) Navigator.push(context, MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen()));
+          if (index == 3) Navigator.push(context, MaterialPageRoute(builder: (_) => const AnalysisScreen()));
+        },
+        onAddTap: () => _showQuickAdd(context),
+      ),
       body: _initialLoad
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -94,14 +107,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // بطاقة الحلقة مع تأثير الزجاج والتوهج
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       decoration: BoxDecoration(
-                        color: AppColors.card,
+                        color: AppColors.card.withOpacity(0.5),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: AppColors.primaryBlue.withOpacity(0.15)),
+                        border: Border.all(color: Colors.white.withOpacity(0.1)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primaryBlue.withOpacity(0.15),
+                            blurRadius: 30,
+                            spreadRadius: 5,
+                          ),
+                        ],
                       ),
                       child: Column(
                         children: [
@@ -140,7 +160,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (isManager)
                           TextButton(
                             onPressed: () => Navigator.push(context,
-                              // تم تغيير هذا السطر ليفتح شاشة السجل
                               MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen())),
                             child: const Text('عرض الكل')),
                       ],
@@ -150,18 +169,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       _emptyCard('لم تسجل أي مصروف بعد')
                     else
                       ...expense.recentExpenses.take(5).map(_expenseTile),
-                    const SizedBox(height: 80),
+                    // مسافة سفلية كبيرة لكي لا يغطي الشريط الزجاجي آخر عنصر
+                    const SizedBox(height: 120),
                   ],
                 ),
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showQuickAdd(context),
-        backgroundColor: AppColors.primaryPink,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('مصروف',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-      ),
     );
   }
 
@@ -175,8 +188,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.cardElevated,
-          borderRadius: BorderRadius.circular(16)),
+          color: AppColors.cardElevated.withOpacity(0.7),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.05)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -243,8 +258,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: AppColors.card,
-        borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: AppColors.card.withOpacity(0.7),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+      ),
       child: Row(
         children: [
           Container(
@@ -280,8 +298,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _emptyCard(String msg) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(color: AppColors.card,
-          borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+          color: AppColors.card.withOpacity(0.7),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.05)),
+        ),
         child: Column(
           children: [
             const Icon(Icons.inbox_outlined, color: AppColors.textMuted, size: 42),
