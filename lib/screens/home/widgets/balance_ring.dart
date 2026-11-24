@@ -15,15 +15,7 @@ class BalanceRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final net = income - expense;
-    final hasIncome = income > 0;
-    
-    // حساب النسبة الطبيعية
-    final ratio = hasIncome ? (expense / income).clamp(0.0, 1.0) : 0.0;
-    
-    // إذا كان هناك دخل ولكن لا يوجد مصروفات، نعرض نقطة صغيرة جداً لظهور الشريط الملون
-    final visualRatio = (ratio == 0 && hasIncome) ? 0.02 : ratio;
-    
-    final percent = (ratio * 100).toStringAsFixed(0);
+    final percent = income > 0 ? ((expense / income) * 100).toStringAsFixed(0) : '0';
 
     return SizedBox(
       width: size, height: size,
@@ -32,7 +24,11 @@ class BalanceRing extends StatelessWidget {
         children: [
           CustomPaint(
             size: Size.square(size),
-            painter: _RingPainter(ratio: visualRatio, stroke: 20),
+            painter: _RingPainter(
+              income: income,
+              expense: expense,
+              stroke: 20,
+            ),
           ),
           Column(
             mainAxisSize: MainAxisSize.min,
@@ -44,7 +40,7 @@ class BalanceRing extends StatelessWidget {
               Text(
                 CurrencyFormatter.formatShort(net),
                 style: TextStyle(
-                  color: net < 0 ? AppColors.primaryPink : AppColors.textPrimary,
+                  color: net < 0 ? AppColors.danger : AppColors.textPrimary,
                   fontSize: 26, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
@@ -67,9 +63,15 @@ class BalanceRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  final double ratio;
+  final double income;
+  final double expense;
   final double stroke;
-  _RingPainter({required this.ratio, required this.stroke});
+
+  _RingPainter({
+    required this.income,
+    required this.expense,
+    required this.stroke,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -77,31 +79,61 @@ class _RingPainter extends CustomPainter {
     final radius = (size.width - stroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
-    // رسم الخلفية الرمادية
+    // 1. رسم الدائرة الخلفية الرمادية
     final bgPaint = Paint()
       ..color = AppColors.cardElevated
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     canvas.drawCircle(center, radius, bgPaint);
 
-    // إذا كانت النسبة صفر (ولا يوجد دخل)، لا نرسم القوس
-    if (ratio <= 0) return;
+    // إذا لم يكن هناك دخل، لا نرسم أي شيء إضافي
+    if (income <= 0) return;
 
-    // رسم القوس الملون
-    final sweep = ratio * 2 * math.pi;
-    const gradient = SweepGradient(
-      colors: [AppColors.primaryBlue, AppColors.primaryPink],
-      stops: [0.0, 1.0],
-      transform: GradientRotation(-math.pi / 2));
-    final fgPaint = Paint()
-      ..shader = gradient.createShader(rect)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, -math.pi / 2, sweep, false, fgPaint);
+    final expenseRatio = (expense / income).clamp(0.0, 1.0);
+    final remainingRatio = 1.0 - expenseRatio;
+
+    // 2. رسم القوس الأزرق (المتبقي من الدخل)
+    if (remainingRatio > 0) {
+      final bluePaint = Paint()
+        ..color = AppColors.primaryBlue
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round;
+
+      // نبدأ من أعلى الحلقة (-90 درجة)
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        remainingRatio * 2 * math.pi,
+        false,
+        bluePaint,
+      );
+    }
+
+    // 3. رسم القوس الزهري/الأحمر (المصروفات)
+    if (expenseRatio > 0) {
+      final isOverBudget = expense > income;
+      
+      final pinkPaint = Paint()
+        ..color = isOverBudget ? AppColors.danger : AppColors.primaryPink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round;
+
+      // يبدأ القوس الزهري من حيث انتهى القوس الأزرق
+      canvas.drawArc(
+        rect,
+        -math.pi / 2 + (remainingRatio * 2 * math.pi),
+        expenseRatio * 2 * math.pi,
+        false,
+        pinkPaint,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _RingPainter oldDelegate) =>
-      oldDelegate.ratio != ratio || oldDelegate.stroke != stroke;
+      oldDelegate.income != income ||
+      oldDelegate.expense != expense ||
+      oldDelegate.stroke != stroke;
 }
