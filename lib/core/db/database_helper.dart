@@ -123,6 +123,22 @@ class DatabaseHelper {
     }
   }
 
+  // ===== دوال إضافية للميزانية اليومية =====
+  Future<DateTime?> getFirstFixedIncomeDate() async {
+    final db = await database;
+    final r = await db.rawQuery('''
+      SELECT MIN(date) AS first_date 
+      FROM income_entries 
+      JOIN income_sources ON income_entries.source_id = income_sources.id 
+      WHERE income_sources.type = 'ثابت'
+    ''');
+    if (r.isNotEmpty && r.first['first_date'] != null) {
+      return DateTime.parse(r.first['first_date'] as String);
+    }
+    return null;
+  }
+
+  // ===== دوال الاستعلام الحسابية السابقة =====
   Future<double> getTotalIncome(DateTime start, DateTime end) async {
     final db = await database;
     final r = await db.rawQuery(
