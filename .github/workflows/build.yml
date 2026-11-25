@@ -27,21 +27,7 @@ jobs:
       - name: Clean previous builds
         run: flutter clean
 
-      # 1. إعدادات التوقيع الثابت (لكي لا تحتاج لحذف التطبيق)
-      - name: Decode Keystore
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/mizaniyati-release.jks
-
-      - name: Create key.properties
-        run: |
-          cat > android/key.properties << EOF
-          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=mizaniyati-release.jks
-          EOF
-
-      # 2. ترقية بيئة البناء لحل خطأ AAR Metadata
+      # ترقية بيئة البناء لحل خطأ AAR Metadata
       - name: Upgrade AGP and compileSdk
         run: |
           if [ -f android/settings.gradle ]; then
