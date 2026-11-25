@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/db/database_helper.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
@@ -26,6 +27,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<AlertItem> _alerts = [];
   bool _initialLoad = true;
+  
+  // متغيرات الميزانية اليومية
+  double? _dailyBudget;
+  int _daysRemaining = 0;
 
   @override
   void initState() {
@@ -40,8 +45,36 @@ class _HomeScreenState extends State<HomeScreen> {
       context.read<IncomeProvider>().load(appState.payDay),
       context.read<ExpenseProvider>().load(appState.payDay),
     ]);
+    
+    await _calculateDailyBudget();
     await _refreshAlerts();
+    
     if (mounted) setState(() => _initialLoad = false);
+  }
+
+  Future<void> _calculateDailyBudget() async {
+    final income = context.read<IncomeProvider>().periodTotal;
+    final expense = context.read<ExpenseProvider>().periodTotal;
+    
+    final firstFixedDate = await DatabaseHelper.instance.getFirstFixedIncomeDate();
+    
+    if (firstFixedDate != null) {
+      final daysPassed = DateTime.now().difference(firstFixedDate).inDays;
+      // نحسب الأيام المتبقية من 30
+      int remaining = 30 - daysPassed;
+      if (remaining <= 0) remaining = 1; // تجنب القسمة على صفر
+      
+      final net = income - expense;
+      
+      setState(() {
+        _daysRemaining = remaining;
+        _dailyBudget = net / remaining;
+      });
+    } else {
+      setState(() {
+        _dailyBudget = null; // لا يوجد دخل ثابت بعد
+      });
+    }
   }
 
   Future<void> _refreshAlerts() async {
@@ -138,6 +171,72 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
+                          
+                          // ===== بطاقة الميزانية اليومية الجديدة =====
+                          if (_dailyBudget != null) ...[
+                            const SizedBox(height: 12),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.cardElevated.withOpacity(0.8),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primaryBlue.withOpacity(0.1),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    )
+                                  ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryBlue.withOpacity(0.15),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.calendar_today, color: AppColors.primaryBlue, size: 18),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('الميزانية اليومية الآمنة',
+                                            style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _dailyBudget! < 0 ? 'عجز' : '${CurrencyFormatter.formatShort(_dailyBudget!)} / يوم',
+                                            style: TextStyle(
+                                              color: _dailyBudget! < 0 ? AppColors.danger : AppColors.primaryBlue,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text('متبقي $_daysRemaining يوماً',
+                                          style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                                        const SizedBox(height: 2),
+                                        const Text('من أصل 30',
+                                          style: TextStyle(color: AppColors.textMuted, fontSize: 9)),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          // ============================================
+                          
                         ],
                       ),
                     ),
@@ -279,7 +378,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(e.categoryNameSnapshot,
                   style: const TextStyle(color: AppColors.textPrimary,
                     fontSize: 14, fontWeight: FontWeight.w600)),
-                // عرض الملاحظة إذا وجدت
                 if (e.note != null && e.note!.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(e.note!,
@@ -345,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (cats.isEmpty) return;
     int? selectedCatId = cats.first.id;
     final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController(); // متحكم الملاحظات
+    final noteCtrl = TextEditingController();
 
     await showModalBottomSheet(
       context: context,
@@ -384,7 +482,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
               ),
               const SizedBox(height: 12),
-              // خانة الملاحظات
               TextField(
                 controller: noteCtrl,
                 decoration: const InputDecoration(
@@ -404,12 +501,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       categoryName: cat.name,
                       amount: amount, 
                       date: DateTime.now(),
-                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(), // تمرير الملاحظة
+                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
                       memberName: context.read<AppState>().userName);
                       
                     if (!modalCtx.mounted) return;
                     Navigator.pop(modalCtx);
-                    await _refreshAlerts();
+                    await _loadAll(); // تحديث كل شيء بما في ذلك الميزانية اليومية
                     if (status != null && status.exceeded && mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                         backgroundColor: AppColors.warning,
