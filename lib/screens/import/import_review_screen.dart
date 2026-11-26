@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,8 @@ import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
+import '../../providers/income_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../services/export_import_service.dart';
 import '../shared/widgets/gradient_button.dart';
 
@@ -30,7 +33,33 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
     if (res == null || res.files.isEmpty) return;
     final path = res.files.first.path;
     if (path == null) return;
+
     setState(() => _loading = true);
+
+    // محاولة استعادة النسخة الاحتياطية الشاملة أولاً
+    final isFullBackup = await _svc.restoreFullBackup(path);
+
+    if (isFullBackup) {
+      if (mounted) {
+        // إعادة تحميل كل البيانات في التطبيق
+        final appState = context.read<AppState>();
+        await context.read<ProfileProvider>().load();
+        await context.read<CategoryProvider>().load();
+        await context.read<IncomeProvider>().load(appState.payDay);
+        await context.read<ExpenseProvider>().load(appState.payDay);
+
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تمت استعادة النسخة الاحتياطية الشاملة بنجاح!'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+      return;
+    }
+
+    // إذا لم تكن نسخة شاملة، نتعامل معها كملف مصروفات عادي
     final preview = await _svc.previewImport(path);
     if (mounted) {
       setState(() {
@@ -100,8 +129,8 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            _card(icon: Icons.upload_file, title: 'استيراد من عضو آخر',
-              subtitle: 'اختر ملف JSON لمراجعته قبل الإضافة',
+            _card(icon: Icons.upload_file, title: 'استيراد / استعادة',
+              subtitle: 'اختر ملف JSON (سواء نسخة احتياطية شاملة أو ملف مصروفات)',
               actionLabel: 'اختيار ملف', onPressed: _pick),
             const SizedBox(height: 16),
             _card(icon: Icons.ios_share, title: 'تصدير مصروفاتي',
@@ -213,7 +242,7 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
-        child: Text('\$l: \$c',
+        child: Text('$l: $c',
           style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)));
 
   Widget _badge(ImportStatus s) {
