@@ -25,10 +25,10 @@ jobs:
       - name: Create Android project
         run: flutter create . --platforms=android --project-name=mizaniyati_ai --org com.mrofnew
 
-      # 2. إعداد التوقيع (استخراج الـ Keystore)
+      # 2. إعداد التوقيع (استخراج الـ Keystore وتنظيف النص من الأسطر الزائدة)
       - name: Decode Keystore
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/release-key.jks
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 --decode > android/app/release-key.jks
 
       # 3. إنشاء ملف key.properties
       - name: Create key.properties
