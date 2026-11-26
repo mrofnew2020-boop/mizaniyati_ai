@@ -254,6 +254,30 @@ class DatabaseHelper {
         orderBy: 'date DESC, created_at DESC', limit: limit);
   }
 
+  // ✅ الدالة الجديدة التي أضفناها لجلب إجمالي المصروفات يومياً للرسم البياني
+  Future<List<Map<String, dynamic>>> getDailyExpenses(
+      DateTime start, DateTime end, int? categoryId) async {
+    final db = await database;
+    String startStr = DateHelper.toDbDate(start);
+    String endStr = DateHelper.toDbDate(end);
+
+    String query = '''
+      SELECT date, SUM(amount) as total 
+      FROM expenses 
+      WHERE date >= ? AND date <= ?
+    ''';
+    List<dynamic> args = [startStr, endStr];
+
+    if (categoryId != null) {
+      query += ' AND category_id = ?';
+      args.add(categoryId);
+    }
+
+    query += ' GROUP BY date ORDER BY date ASC';
+
+    return await db.rawQuery(query, args);
+  }
+
   Future<Map<String, dynamic>?> getProfile() async {
     final db = await database;
     final r = await db.query('user_profile', where: 'id = 1', limit: 1);
