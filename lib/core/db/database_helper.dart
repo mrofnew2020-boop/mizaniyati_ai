@@ -254,7 +254,7 @@ class DatabaseHelper {
         orderBy: 'date DESC, created_at DESC', limit: limit);
   }
 
-  // جلب البيانات اليومية للتحليل
+  // الدالة الأصلية
   Future<Map<DateTime, double>> getDailyTotals(DateTime start, DateTime end, int? categoryId) async {
     final db = await database;
     String where = 'date >= ? AND date <= ?';
@@ -273,6 +273,11 @@ class DatabaseHelper {
       map[date] = (row['total'] as num).toDouble();
     }
     return map;
+  }
+
+  // الدالة التي يطلبها ملف التحليل (لإصلاح الخطأ)
+  Future<Map<DateTime, double>> getDailyExpenses(DateTime start, DateTime end, int? categoryId) async {
+    return await getDailyTotals(start, end, categoryId);
   }
 
   Future<Map<String, dynamic>?> getProfile() async {
