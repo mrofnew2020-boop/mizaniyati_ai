@@ -1,4 +1,4 @@
-﻿class DateHelper {
+class DateHelper {
   DateHelper._();
 
   static String toDbDate(DateTime d) =>
@@ -40,13 +40,13 @@
 
   static String formatArabic(DateTime d) {
     const months = [
-      'ظٹظ†ط§ظٹط±','ظپط¨ط±ط§ظٹط±','ظ…ط§ط±ط³','ط£ط¨ط±ظٹظ„','ظ…ط§ظٹظˆ','ظٹظˆظ†ظٹظˆ',
-      'ظٹظˆظ„ظٹظˆ','ط£ط؛ط³ط·ط³','ط³ط¨طھظ…ط¨ط±','ط£ظƒطھظˆط¨ط±','ظ†ظˆظپظ…ط¨ط±','ط¯ظٹط³ظ…ط¨ط±',
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
     ];
+    // استخدام الأرقام الإنجليزية العادية لتجنب مشاكل الاتجاه
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
   static String formatShort(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 }
-
