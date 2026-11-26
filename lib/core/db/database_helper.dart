@@ -138,7 +138,7 @@ class DatabaseHelper {
     return null;
   }
 
-  // ===== دوال الاستعلام الحسابية السابقة =====
+  // ===== دوال الاستعلام الحسابية =====
   Future<double> getTotalIncome(DateTime start, DateTime end) async {
     final db = await database;
     final r = await db.rawQuery(
@@ -254,28 +254,25 @@ class DatabaseHelper {
         orderBy: 'date DESC, created_at DESC', limit: limit);
   }
 
-  // ✅ الدالة الجديدة التي أضفناها لجلب إجمالي المصروفات يومياً للرسم البياني
-  Future<List<Map<String, dynamic>>> getDailyExpenses(
-      DateTime start, DateTime end, int? categoryId) async {
+  // جلب البيانات اليومية للتحليل
+  Future<Map<DateTime, double>> getDailyTotals(DateTime start, DateTime end, int? categoryId) async {
     final db = await database;
-    String startStr = DateHelper.toDbDate(start);
-    String endStr = DateHelper.toDbDate(end);
-
-    String query = '''
-      SELECT date, SUM(amount) as total 
-      FROM expenses 
-      WHERE date >= ? AND date <= ?
-    ''';
-    List<dynamic> args = [startStr, endStr];
-
+    String where = 'date >= ? AND date <= ?';
+    List<dynamic> args = [DateHelper.toDbDate(start), DateHelper.toDbDate(end)];
     if (categoryId != null) {
-      query += ' AND category_id = ?';
+      where += ' AND category_id = ?';
       args.add(categoryId);
     }
-
-    query += ' GROUP BY date ORDER BY date ASC';
-
-    return await db.rawQuery(query, args);
+    final rows = await db.rawQuery(
+      'SELECT date, SUM(amount) AS total FROM expenses WHERE $where GROUP BY date ORDER BY date ASC',
+      args,
+    );
+    final map = <DateTime, double>{};
+    for (final row in rows) {
+      final date = DateTime.parse(row['date'] as String);
+      map[date] = (row['total'] as num).toDouble();
+    }
+    return map;
   }
 
   Future<Map<String, dynamic>?> getProfile() async {
@@ -288,6 +285,19 @@ class DatabaseHelper {
     final db = await database;
     await db.insert('user_profile', data,
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  // النسخ الاحتياطي الشامل
+  Future<Map<String, dynamic>> getFullBackupData() async {
+    final db = await database;
+    return {
+      'user_profile': await db.query('user_profile'),
+      'income_sources': await db.query('income_sources'),
+      'income_entries': await db.query('income_entries'),
+      'expense_categories': await db.query('expense_categories'),
+      'expenses': await db.query('expenses'),
+      'backup_date': DateTime.now().toIso8601String(),
+    };
   }
 
   Future<void> close() async {
