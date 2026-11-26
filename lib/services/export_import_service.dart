@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
@@ -57,6 +58,19 @@ class ExportImportService {
     final file = File('${dir.path}/mizaniyati_$stamp.json');
     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(payload));
     return file;
+  }
+
+  Future<String?> backupFullDatabase(String defaultFileName) async {
+    final data = await _db.getFullBackupData();
+    final jsonString = const JsonEncoder.withIndent('  ').convert(data);
+    
+    String? outputFile = await FilePicker.platform.saveFile(
+      dialogTitle: 'اختر مكان حفظ النسخة الاحتياطية',
+      fileName: defaultFileName,
+      bytes: utf8.encode(jsonString),
+    );
+    
+    return outputFile;
   }
 
   Future<ImportPreview?> previewImport(String filePath) async {
