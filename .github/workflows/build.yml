@@ -27,7 +27,6 @@ jobs:
       - name: Clean previous builds
         run: flutter clean
 
-      # 1. إعدادات التوقيع الثابت
       - name: Decode Keystore
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/mizaniyati.p12
@@ -42,45 +41,93 @@ jobs:
           storeType=PKCS12
           EOF
 
-      # 2. ترقية بيئة البناء
-      - name: Upgrade AGP and compileSdk
+      # كتابة ملف build.gradle بالكامل لضمان قراءة التوقيع
+      - name: Overwrite app/build.gradle with Signing Config
         run: |
-          if [ -f android/settings.gradle ]; then
-            sed -i 's/com.android.application" version "[^"]*"/com.android.application" version "8.1.0"/' android/settings.gradle
-            sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.0.20"/' android/settings.gradle
-          fi
-          if [ -f android/settings.gradle.kts ]; then
-            sed -i 's/id("com.android.application") version "[^"]*"/id("com.android.application") version "8.1.0"/' android/settings.gradle.kts
-            sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.0.20"/' android/settings.gradle.kts
-          fi
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle
-          elif [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle.kts
-          fi
-
-      # 3. إصلاح النصوص العربية
-      - name: Fix Arabic Text Encoding
-        run: |
-          python -c "
-          import glob
-          replacements = {
-            'ط§ظ„طµط§ظپظٹ': 'الصافي', 'ط¬.ظ…': 'ج.م', 'ط§ظ„ط¯ط®ظ„': 'الدخل',
-            'ط§ظ„ظ…طµط±ظˆظپ': 'المصروف', 'ظ…ظˆط§طµظ„ط§طھ': 'مواصلات', 'ط¹ط±ط¶ ط§ظ„ظƒظ„': 'عرض الكل',
-            'ظ…ظ† ط§ظ„ط¯ط®ظ„': 'من الدخل', 'ظ…ظ† ط§ظ„ط´ظ‡ط±': 'من الشهر', 'ظ†ظˆظپظ…ط¨ط±': 'نوفمبر',
-            'ظٹظ†ط§ظٹط±': 'يناير', 'ظپط¨ط±ط§ظٹط±': 'فبراير', 'ظ…ط§ط±ط³': 'مارس', 'ط£ط¨ط±ظٹظ„': 'أبريل',
-            'ظ…ط§ظٹظˆ': 'مايو', 'ظٹظˆظ†ظٹظˆ': 'يونيو', 'ظٹظˆظ„ظٹظˆ': 'يوليو', 'ط£ط؛ط³ط·ط³': 'أغسطس',
-            'ط³ط¨طھظ…ط¨ط±': 'سبتمبر', 'ط£ظƒطھظˆط¨ط±': 'أكتوبر', 'ط¯ظٹط³ظ…ط¨ط±': 'ديسمبر',
-            'ط·ط¹ط§ظ…': 'طعام', 'ط¨ظ‚ط§ظ„ط©': 'بقالة', 'ظپظˆط§طھظٹط±': 'فواتير', 'ط¥ظٹط¬ط§ط±': 'إيجار',
-            'ظƒظ‡ط±ط¨ط§ط،': 'كهرباء', 'ط؛ط§ط²': 'غاز', 'ظ…ط§ط،': 'ماء', 'ط¥ظ†طھط±ظ†طھ': 'إنترنت',
-            'طµطط©': 'صحة', 'طھط¹ظ„ظٹظ…': 'تعليم', 'طھط±ظپظٹظ‡': 'ترفيه', 'ظ…ظ„ط§ط¨ط³': 'ملابس',
-            'ط£ط®ط±ظ‰': 'أخرى', 'ط«ط§ط¨طھ': 'ثابت', 'ظ…طھط؛ظٹط±': 'متغير'
+          cat > android/app/build.gradle << EOF
+          def localProperties = new Properties()
+          def localPropertiesFile = rootProject.file('local.properties')
+          if (localPropertiesFile.exists()) {
+              localPropertiesFile.withReader('UTF-8') { reader ->
+                  localProperties.load(reader)
+              }
           }
-          for file in glob.glob('lib/**/*.dart', recursive=True):
-              with open(file, 'r', encoding='utf-8') as f: content = f.read()
-              for k, v in replacements.items(): content = content.replace(k, v)
-              with open(file, 'w', encoding='utf-8') as f: f.write(content)
-          "
+
+          def flutterRoot = localProperties.getProperty('flutter.sdk')
+          if (flutterRoot == null) {
+              throw new GradleException("Flutter SDK not found. Define location with flutter.sdk in the local.properties file.")
+          }
+
+          def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+          if (flutterVersionCode == null) {
+              flutterVersionCode = '1'
+          }
+
+          def flutterVersionName = localProperties.getProperty('flutter.versionName')
+          if (flutterVersionName == null) {
+              flutterVersionName = '1.0'
+          }
+
+          apply plugin: 'com.android.application'
+          apply plugin: 'kotlin-android'
+          apply from: "$flutterRoot/packages/flutter_tools/gradle/flutter.gradle"
+
+          // قراءة إعدادات التوقيع
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file('key.properties')
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+
+          android {
+              namespace "com.example.mizaniyati_ai"
+              compileSdk 35
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+
+              sourceSets {
+                  main.java.srcDirs += 'src/main/kotlin'
+              }
+
+              defaultConfig {
+                  applicationId "com.example.mizaniyati_ai"
+                  minSdkVersion 21
+                  targetSdkVersion 35
+                  versionCode flutterVersionCode.toInteger()
+                  versionName flutterVersionName
+              }
+
+              signingConfigs {
+                  release {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+
+          flutter {
+              source '../..'
+          }
+
+          dependencies {
+              implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.0.20"
+          }
+          EOF
 
       - name: Add QUERY_ALL_PACKAGES
         run: |
