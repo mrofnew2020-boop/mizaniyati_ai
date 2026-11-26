@@ -63,14 +63,56 @@ class ExportImportService {
   Future<String?> backupFullDatabase(String defaultFileName) async {
     final data = await _db.getFullBackupData();
     final jsonString = const JsonEncoder.withIndent('  ').convert(data);
-    
     String? outputFile = await FilePicker.platform.saveFile(
       dialogTitle: 'اختر مكان حفظ النسخة الاحتياطية',
       fileName: defaultFileName,
       bytes: utf8.encode(jsonString),
     );
-    
     return outputFile;
+  }
+
+  // دالة استعادة النسخة الاحتياطية الشاملة
+  Future<bool> restoreFullBackup(String filePath) async {
+    try {
+      final file = File(filePath);
+      if (!await file.exists()) return false;
+      final raw = await file.readAsString();
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+
+      // التحقق مما إذا كان ملفاً شاملاً
+      if (map.containsKey('income_sources') && map.containsKey('expense_categories')) {
+        final db = await _db.database;
+        await db.transaction((txn) async {
+          // مسح البيانات القديمة (لتفادي التعارض)
+          await txn.delete('expenses');
+          await txn.delete('income_entries');
+          await txn.delete('income_sources');
+          await txn.delete('expense_categories');
+          await txn.delete('user_profile');
+
+          // إعادة إدخال البيانات
+          for (final row in (map['user_profile'] as List)) {
+            await txn.insert('user_profile', Map<String, dynamic>.from(row));
+          }
+          for (final row in (map['income_sources'] as List)) {
+            await txn.insert('income_sources', Map<String, dynamic>.from(row));
+          }
+          for (final row in (map['income_entries'] as List)) {
+            await txn.insert('income_entries', Map<String, dynamic>.from(row));
+          }
+          for (final row in (map['expense_categories'] as List)) {
+            await txn.insert('expense_categories', Map<String, dynamic>.from(row));
+          }
+          for (final row in (map['expenses'] as List)) {
+            await txn.insert('expenses', Map<String, dynamic>.from(row));
+          }
+        });
+        return true;
+      }
+      return false; // ليس ملفاً شاملاً
+    } catch (e) {
+      return false;
+    }
   }
 
   Future<ImportPreview?> previewImport(String filePath) async {
