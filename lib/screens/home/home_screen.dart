@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +11,7 @@ import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
+import '../../providers/profile_provider.dart'; // تمت الإضافة
 import '../../services/alerts_service.dart';
 import '../analysis/analysis_screen.dart';
 import '../expenses/expense_history_screen.dart';
@@ -27,8 +29,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<AlertItem> _alerts = [];
   bool _initialLoad = true;
-  
-  // متغيرات الميزانية اليومية
   double? _dailyBudget;
   int _daysRemaining = 0;
 
@@ -40,6 +40,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadAll() async {
     final appState = context.read<AppState>();
+    // تحميل بيانات الملف الشخصي أيضاً
+    await context.read<ProfileProvider>().load(); 
+    
     await Future.wait([
       context.read<CategoryProvider>().load(),
       context.read<IncomeProvider>().load(appState.payDay),
@@ -55,25 +58,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _calculateDailyBudget() async {
     final income = context.read<IncomeProvider>().periodTotal;
     final expense = context.read<ExpenseProvider>().periodTotal;
-    
     final firstFixedDate = await DatabaseHelper.instance.getFirstFixedIncomeDate();
     
     if (firstFixedDate != null) {
       final daysPassed = DateTime.now().difference(firstFixedDate).inDays;
-      // نحسب الأيام المتبقية من 30
       int remaining = 30 - daysPassed;
-      if (remaining <= 0) remaining = 1; // تجنب القسمة على صفر
-      
+      if (remaining <= 0) remaining = 1;
       final net = income - expense;
-      
       setState(() {
         _daysRemaining = remaining;
         _dailyBudget = net / remaining;
       });
     } else {
-      setState(() {
-        _dailyBudget = null; // لا يوجد دخل ثابت بعد
-      });
+      setState(() => _dailyBudget = null);
     }
   }
 
@@ -85,14 +82,36 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
+    final profileProvider = context.watch<ProfileProvider>(); // مراقبة الملف الشخصي
     final income = context.watch<IncomeProvider>().periodTotal;
     final expense = context.watch<ExpenseProvider>();
     final isManager = appState.isManager;
+    
+    final imagePath = profileProvider.profile?.imagePath;
 
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        title: const Text('ميزانيتي AI'),
+        // إضافة الصورة إلى العنوان
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (imagePath != null && File(imagePath).existsSync())
+              CircleAvatar(
+                radius: 16,
+                backgroundImage: FileImage(File(imagePath)),
+                backgroundColor: AppColors.cardElevated,
+              )
+            else
+              const CircleAvatar(
+                radius: 16,
+                backgroundColor: AppColors.cardElevated,
+                child: Icon(Icons.person, size: 18, color: AppColors.textSecondary),
+              ),
+            const SizedBox(width: 10),
+            const Text('ميزانيتي AI'),
+          ],
+        ),
         actions: [
           if (_alerts.isNotEmpty)
             IconButton(
@@ -171,8 +190,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
-                          
-                          // ===== بطاقة الميزانية اليومية الجديدة =====
                           if (_dailyBudget != null) ...[
                             const SizedBox(height: 12),
                             Padding(
@@ -183,13 +200,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   color: AppColors.cardElevated.withOpacity(0.8),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: AppColors.primaryBlue.withOpacity(0.1),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 4),
-                                    )
-                                  ],
                                 ),
                                 child: Row(
                                   children: [
@@ -206,8 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text('الميزانية اليومية الآمنة',
-                                            style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                                          const Text('الميزانية اليومية الآمنة', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
                                           const SizedBox(height: 2),
                                           Text(
                                             _dailyBudget! < 0 ? 'عجز' : '${CurrencyFormatter.formatShort(_dailyBudget!)} / يوم',
@@ -223,11 +232,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.end,
                                       children: [
-                                        Text('متبقي $_daysRemaining يوماً',
-                                          style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                                        Text('متبقي $_daysRemaining يوماً', style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
                                         const SizedBox(height: 2),
-                                        const Text('من أصل 30',
-                                          style: TextStyle(color: AppColors.textMuted, fontSize: 9)),
+                                        const Text('من أصل 30', style: TextStyle(color: AppColors.textMuted, fontSize: 9)),
                                       ],
                                     ),
                                   ],
@@ -235,30 +242,23 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                           ],
-                          // ============================================
-                          
                         ],
                       ),
                     ),
                     if (_alerts.isNotEmpty) ...[
                       const SizedBox(height: 24),
-                      const Text('التنبيهات',
-                        style: TextStyle(color: AppColors.textPrimary,
-                          fontSize: 16, fontWeight: FontWeight.w700)),
+                      const Text('التنبيهات', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
                       ..._alerts.take(3).map(_alertCard),
                     ],
                     const SizedBox(height: 24),
                     Row(
                       children: [
-                        const Text('آخر المصروفات',
-                          style: TextStyle(color: AppColors.textPrimary,
-                            fontSize: 16, fontWeight: FontWeight.w700)),
+                        const Text('آخر المصروفات', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                         const Spacer(),
                         if (isManager)
                           TextButton(
-                            onPressed: () => Navigator.push(context,
-                              MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen())),
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen())),
                             child: const Text('عرض الكل')),
                       ],
                     ),
@@ -275,12 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _miniStat({
-    required String label,
-    required double value,
-    required Color color,
-    required IconData icon,
-  }) {
+  Widget _miniStat({required String label, required double value, required Color color, required IconData icon}) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -296,13 +291,11 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Icon(icon, size: 16, color: color),
                 const SizedBox(width: 4),
-                Text(label,
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
               ],
             ),
             const SizedBox(height: 6),
-            Text(CurrencyFormatter.formatShort(value),
-              style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(CurrencyFormatter.formatShort(value), style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w800)),
           ],
         ),
       ),
@@ -336,13 +329,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(alert.title,
-                  style: TextStyle(color: color,
-                    fontWeight: FontWeight.w700, fontSize: 13)),
+                Text(alert.title, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13)),
                 const SizedBox(height: 2),
-                Text(alert.message,
-                  style: const TextStyle(color: AppColors.textSecondary,
-                    fontSize: 12, height: 1.4)),
+                Text(alert.message, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.4)),
               ],
             ),
           ),
@@ -367,32 +356,24 @@ class _HomeScreenState extends State<HomeScreen> {
             decoration: BoxDecoration(
               color: AppColors.primaryBlue.withOpacity(0.15),
               borderRadius: BorderRadius.circular(12)),
-            child: const Icon(Icons.receipt_long,
-              color: AppColors.primaryBlue, size: 20),
+            child: const Icon(Icons.receipt_long, color: AppColors.primaryBlue, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.categoryNameSnapshot,
-                  style: const TextStyle(color: AppColors.textPrimary,
-                    fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(e.categoryNameSnapshot, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
                 if (e.note != null && e.note!.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(e.note!,
-                    style: const TextStyle(color: AppColors.primaryBlue,
-                      fontSize: 11, fontStyle: FontStyle.italic)),
+                  Text(e.note!, style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11, fontStyle: FontStyle.italic)),
                 ],
                 const SizedBox(height: 2),
-                Text(DateHelper.formatArabic(DateTime.parse(e.date)),
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                Text(DateHelper.formatArabic(DateTime.parse(e.date)), style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
               ],
             ),
           ),
-          Text(CurrencyFormatter.formatShort(e.amount),
-            style: const TextStyle(color: AppColors.primaryPink,
-              fontSize: 14, fontWeight: FontWeight.w700)),
+          Text(CurrencyFormatter.formatShort(e.amount), style: const TextStyle(color: AppColors.primaryPink, fontSize: 14, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -419,17 +400,14 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('كل التنبيهات',
-              style: TextStyle(color: AppColors.textPrimary,
-                fontSize: 18, fontWeight: FontWeight.w700)),
+            const Text('كل التنبيهات', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
             ..._alerts.map(_alertCard),
           ],
@@ -449,43 +427,34 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (modalCtx) => StatefulBuilder(
         builder: (modalCtx, setModal) => Padding(
-          padding: EdgeInsets.only(
-            left: 20, right: 20, top: 20,
-            bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20),
+          padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('إضافة مصروف سريع',
-                style: TextStyle(color: AppColors.textPrimary,
-                  fontSize: 18, fontWeight: FontWeight.w700)),
+              const Text('إضافة مصروف سريع', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
               TextField(
                 controller: amountCtrl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
+                decoration: const InputDecoration(hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: selectedCatId,
                 dropdownColor: AppColors.cardElevated,
-                items: cats.map((c) => DropdownMenuItem(
-                  value: c.id, child: Text(c.name))).toList(),
+                items: cats.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
                 onChanged: (v) => setModal(() => selectedCatId = v),
-                decoration: const InputDecoration(
-                  hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
+                decoration: const InputDecoration(hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: noteCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
+                decoration: const InputDecoration(hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
               ),
               const SizedBox(height: 20),
               SizedBox(
@@ -506,12 +475,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       
                     if (!modalCtx.mounted) return;
                     Navigator.pop(modalCtx);
-                    await _loadAll(); // تحديث كل شيء بما في ذلك الميزانية اليومية
+                    await _loadAll();
                     if (status != null && status.exceeded && mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                         backgroundColor: AppColors.warning,
-                        content: Text('تنبيه: تجاوزت سقف ${cat.name} — الفائض '
-                          '${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
+                        content: Text('تنبيه: تجاوزت سقف ${cat.name} — الفائض ${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
                     }
                   },
                   child: const Text('حفظ'),
