@@ -27,7 +27,22 @@ jobs:
       - name: Clean previous builds
         run: flutter clean
 
-      # ترقية بيئة البناء لحل خطأ AAR Metadata
+      # 1. إعدادات التوقيع الثابت
+      - name: Decode Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/mizaniyati.p12
+
+      - name: Create key.properties
+        run: |
+          cat > android/key.properties << EOF
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          storeFile=mizaniyati.p12
+          storeType=PKCS12
+          EOF
+
+      # 2. ترقية بيئة البناء
       - name: Upgrade AGP and compileSdk
         run: |
           if [ -f android/settings.gradle ]; then
@@ -38,12 +53,34 @@ jobs:
             sed -i 's/id("com.android.application") version "[^"]*"/id("com.android.application") version "8.1.0"/' android/settings.gradle.kts
             sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.0.20"/' android/settings.gradle.kts
           fi
-          
           if [ -f android/app/build.gradle ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle
           elif [ -f android/app/build.gradle.kts ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle.kts
           fi
+
+      # 3. إصلاح النصوص العربية
+      - name: Fix Arabic Text Encoding
+        run: |
+          python -c "
+          import glob
+          replacements = {
+            'ط§ظ„طµط§ظپظٹ': 'الصافي', 'ط¬.ظ…': 'ج.م', 'ط§ظ„ط¯ط®ظ„': 'الدخل',
+            'ط§ظ„ظ…طµط±ظˆظپ': 'المصروف', 'ظ…ظˆط§طµظ„ط§طھ': 'مواصلات', 'ط¹ط±ط¶ ط§ظ„ظƒظ„': 'عرض الكل',
+            'ظ…ظ† ط§ظ„ط¯ط®ظ„': 'من الدخل', 'ظ…ظ† ط§ظ„ط´ظ‡ط±': 'من الشهر', 'ظ†ظˆظپظ…ط¨ط±': 'نوفمبر',
+            'ظٹظ†ط§ظٹط±': 'يناير', 'ظپط¨ط±ط§ظٹط±': 'فبراير', 'ظ…ط§ط±ط³': 'مارس', 'ط£ط¨ط±ظٹظ„': 'أبريل',
+            'ظ…ط§ظٹظˆ': 'مايو', 'ظٹظˆظ†ظٹظˆ': 'يونيو', 'ظٹظˆظ„ظٹظˆ': 'يوليو', 'ط£ط؛ط³ط·ط³': 'أغسطس',
+            'ط³ط¨طھظ…ط¨ط±': 'سبتمبر', 'ط£ظƒطھظˆط¨ط±': 'أكتوبر', 'ط¯ظٹط³ظ…ط¨ط±': 'ديسمبر',
+            'ط·ط¹ط§ظ…': 'طعام', 'ط¨ظ‚ط§ظ„ط©': 'بقالة', 'ظپظˆط§طھظٹط±': 'فواتير', 'ط¥ظٹط¬ط§ط±': 'إيجار',
+            'ظƒظ‡ط±ط¨ط§ط،': 'كهرباء', 'ط؛ط§ط²': 'غاز', 'ظ…ط§ط،': 'ماء', 'ط¥ظ†طھط±ظ†طھ': 'إنترنت',
+            'طµطط©': 'صحة', 'طھط¹ظ„ظٹظ…': 'تعليم', 'طھط±ظپظٹظ‡': 'ترفيه', 'ظ…ظ„ط§ط¨ط³': 'ملابس',
+            'ط£ط®ط±ظ‰': 'أخرى', 'ط«ط§ط¨طھ': 'ثابت', 'ظ…طھط؛ظٹط±': 'متغير'
+          }
+          for file in glob.glob('lib/**/*.dart', recursive=True):
+              with open(file, 'r', encoding='utf-8') as f: content = f.read()
+              for k, v in replacements.items(): content = content.replace(k, v)
+              with open(file, 'w', encoding='utf-8') as f: f.write(content)
+          "
 
       - name: Add QUERY_ALL_PACKAGES
         run: |
