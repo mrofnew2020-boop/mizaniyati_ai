@@ -21,58 +21,30 @@ jobs:
           flutter-version: '3.27.1' 
           channel: stable
           
-      # 1. إنشاء مشروع الأندرويد (مع تثبيت اسم الحزمة)
       - name: Create Android project
-        run: flutter create . --platforms=android --project-name=mizaniyati_ai --org com.mrofnew
+        run: flutter create . --platforms=android --project-name=mizaniyati_ai
 
-      # 2. إعداد التوقيع (استخراج الـ Keystore وتنظيف النص من الأسطر الزائدة)
-      - name: Decode Keystore
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 --decode > android/app/release-key.jks
+      - name: Clean previous builds
+        run: flutter clean
 
-      # 3. إنشاء ملف key.properties
-      - name: Create key.properties
+      # ترقية بيئة البناء لحل خطأ AAR Metadata
+      - name: Upgrade AGP and compileSdk
         run: |
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}" > android/key.properties
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/key.properties
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/key.properties
-          echo "storeFile=release-key.jks" >> android/key.properties
-
-      # 4. ربط التوقيع بملف build.gradle الخاص بالتطبيق
-      - name: Setup Signing Config
-        run: |
-          cat << 'EOF' >> android/app/build.gradle
+          if [ -f android/settings.gradle ]; then
+            sed -i 's/com.android.application" version "[^"]*"/com.android.application" version "8.1.0"/' android/settings.gradle
+            sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.0.20"/' android/settings.gradle
+          fi
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i 's/id("com.android.application") version "[^"]*"/id("com.android.application") version "8.1.0"/' android/settings.gradle.kts
+            sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.0.20"/' android/settings.gradle.kts
+          fi
           
-          // إعدادات التوقيع التي تمت إضافتها تلقائياً
-          def keystoreProperties = new Properties()
-          def keystorePropertiesFile = rootProject.file('key.properties')
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-          }
-          
-          android {
-              signingConfigs {
-                  release {
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                      storeFile file(keystoreProperties['storeFile'] ?: 'release-key.jks')
-                      storePassword keystoreProperties['storePassword']
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.release
-                  }
-              }
-          }
-          EOF
-          
-          # إصلاح compileSdk
           if [ -f android/app/build.gradle ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle
+          elif [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle.kts
           fi
 
-      # 5. إضافة الصلاحيات
       - name: Add QUERY_ALL_PACKAGES
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -83,7 +55,6 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
         
-      # 6. بناء النسخة النهائية
       - name: Build APK
         run: flutter build apk --release --split-per-abi
         
