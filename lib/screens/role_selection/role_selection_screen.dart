@@ -6,7 +6,9 @@ import '../../core/constants/app_constants.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
 import '../../providers/profile_provider.dart';
+import '../../services/app_lock_service.dart';
 import '../shared/widgets/gradient_button.dart';
+import '../shared/widgets/pin_dialogs.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   const RoleSelectionScreen({super.key});
@@ -35,39 +37,22 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       return;
     }
 
-    // طلب الرقم السري إذا كان مديراً
+    // الدخول كمدير يتطلب رقماً سرياً يُنشئه المدير بنفسه أول مرة
     if (_selectedRole == AppConstants.roleManager) {
-      final pinCtrl = TextEditingController();
-      final result = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('الرقم السري للمدير', style: TextStyle(color: AppColors.textPrimary)),
-          content: TextField(
-            controller: pinCtrl,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            decoration: const InputDecoration(
-              hintText: 'أدخل الرقم السري (الافتراضي 1234)',
-              prefixIcon: Icon(Icons.lock_outline),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            TextButton(
-              onPressed: () {
-                if (pinCtrl.text == context.read<AppState>().pin) {
-                  Navigator.pop(ctx, true);
-                } else {
-                  _snack('الرقم السري غير صحيح');
-                }
-              },
-              child: const Text('دخول'),
-            ),
-          ],
-        ),
-      );
-      if (result != true) return;
+      final state = context.read<AppState>();
+      if (state.hasPin) {
+        final check = await showEnterPinDialog(context, expected: state.pin!);
+        if (!mounted) return;
+        if (check == PinCheck.forgot) {
+          if (!await _resetPinWithDeviceLock()) return;
+        } else if (check != PinCheck.ok) {
+          return;
+        }
+      } else {
+        final newPin = await showCreatePinDialog(context);
+        if (!mounted || newPin == null) return;
+        await state.setPin(newPin);
+      }
     }
 
     setState(() => _saving = true);
@@ -81,6 +66,21 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     }
     await appState.setRole(_selectedRole!);
     if (mounted) setState(() => _saving = false);
+  }
+
+  /// نسيان الرقم السري: يُسمح بإنشاء رقم جديد بعد التحقق ببصمة/قفل الجهاز.
+  Future<bool> _resetPinWithDeviceLock() async {
+    final lock = AppLockService();
+    if (!await lock.isDeviceSupported()) {
+      _snack('لا يمكن استعادة الرقم: لا يوجد قفل شاشة على هذا الجهاز');
+      return false;
+    }
+    final ok = await lock.authenticate(reason: 'أكّد هويتك لإنشاء رقم سري جديد');
+    if (!ok || !mounted) return false;
+    final newPin = await showCreatePinDialog(context, title: 'رقم سري جديد');
+    if (newPin == null || !mounted) return false;
+    await context.read<AppState>().setPin(newPin);
+    return true;
   }
 
   void _snack(String msg) {
