@@ -7,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
 import '../../providers/profile_provider.dart';
+import '../../services/app_lock_service.dart';
 import '../shared/widgets/gradient_button.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -126,6 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             GradientButton(label: 'حفظ التغييرات',
               icon: Icons.check, loading: _saving, onPressed: _save),
             const SizedBox(height: 32),
+            _lockTile(),
             _info(icon: Icons.security, title: 'الخصوصية',
               subtitle: 'كل بياناتك محفوظة محلياً على هذا الجهاز فقط'),
             _info(icon: Icons.account_circle_outlined, title: 'الدور الحالي',
@@ -133,6 +135,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? 'مدير الميزانية' : 'مسجّل مصروفات'),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _toggleLock(bool enable) async {
+    final appState = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final lock = AppLockService();
+
+    if (enable && !await lock.isDeviceSupported()) {
+      messenger.showSnackBar(const SnackBar(
+        backgroundColor: AppColors.warning,
+        content: Text('فعّل بصمة أو قفل شاشة للجهاز من إعدادات الهاتف أولاً')));
+      return;
+    }
+
+    final ok = await lock.authenticate(
+      reason: enable
+          ? 'أكّد هويتك لتفعيل قفل التطبيق'
+          : 'أكّد هويتك لإيقاف قفل التطبيق');
+    if (!ok) return;
+    await appState.setLockEnabled(enable);
+  }
+
+  Widget _lockTile() {
+    final enabled = context.watch<AppState>().lockEnabled;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      decoration: BoxDecoration(color: AppColors.card,
+        borderRadius: BorderRadius.circular(14)),
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        activeColor: AppColors.primaryBlue,
+        secondary: const Icon(Icons.fingerprint,
+          color: AppColors.primaryBlue, size: 22),
+        title: const Text('قفل التطبيق',
+          style: TextStyle(color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600, fontSize: 14)),
+        subtitle: const Text('بصمة الإصبع أو رمز قفل الجهاز عند فتح التطبيق',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        value: enabled,
+        onChanged: _toggleLock,
       ),
     );
   }
