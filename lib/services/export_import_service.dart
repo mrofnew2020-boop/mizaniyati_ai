@@ -30,6 +30,22 @@ class ImportPreview {
   int get suspectCount => candidates.where((c) => c.status == ImportStatus.suspect).length;
 }
 
+/// ملخص نسخة احتياطية شاملة قبل استعادتها.
+class FullBackupInfo {
+  final int expenses;
+  final int incomeEntries;
+  final int incomeSources;
+  final int categories;
+  final DateTime? backupDate;
+  const FullBackupInfo({
+    required this.expenses,
+    required this.incomeEntries,
+    required this.incomeSources,
+    required this.categories,
+    required this.backupDate,
+  });
+}
+
 class ExportImportService {
   final _db = DatabaseHelper.instance;
 
@@ -69,6 +85,67 @@ class ExportImportService {
       bytes: utf8.encode(jsonString),
     );
     return outputFile;
+  }
+
+  /// يفحص الملف دون تعديل أي بيانات. يرجع null إذا لم يكن نسخة احتياطية شاملة.
+  Future<FullBackupInfo?> inspectFullBackup(String filePath) async {
+    try {
+      final file = File(filePath);
+      if (!await file.exists()) return null;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return null;
+      if (!decoded.containsKey('income_sources') ||
+          !decoded.containsKey('expense_categories')) {
+        return null;
+      }
+      int count(String key) => (decoded[key] as List?)?.length ?? 0;
+      return FullBackupInfo(
+        expenses: count('expenses'),
+        incomeEntries: count('income_entries'),
+        incomeSources: count('income_sources'),
+        categories: count('expense_categories'),
+        backupDate: DateTime.tryParse(decoded['backup_date'] as String? ?? ''),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// نسخة أمان تلقائية داخل التطبيق قبل أي استعادة (نحتفظ بآخر 3 فقط).
+  Future<String?> createSafetyBackup() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/safety_backups');
+      if (!await folder.exists()) await folder.create(recursive: true);
+      final stamp =
+          DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      final file = File('${folder.path}/before_restore_$stamp.json');
+      final data = await _db.getFullBackupData();
+      await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
+
+      final files = folder.listSync().whereType<File>().toList()
+        ..sort((a, b) => b.path.compareTo(a.path));
+      for (final old in files.skip(3)) {
+        await old.delete();
+      }
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// مسار أحدث نسخة أمان، أو null إذا لم توجد.
+  Future<String?> latestSafetyBackup() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/safety_backups');
+      if (!await folder.exists()) return null;
+      final files = folder.listSync().whereType<File>().toList()
+        ..sort((a, b) => b.path.compareTo(a.path));
+      return files.isEmpty ? null : files.first.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   // دالة استعادة النسخة الاحتياطية الشاملة
