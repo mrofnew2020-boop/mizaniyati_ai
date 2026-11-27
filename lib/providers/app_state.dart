@@ -10,6 +10,7 @@ class AppState extends ChangeNotifier {
   int _payDay = 1;
   String _userName = '';
   String _pin = '1234'; // الرقم السري الافتراضي
+  bool _lockEnabled = false; // قفل التطبيق بالبصمة/رمز الجهاز
 
   bool get ready => _ready;
   String? get role => _role;
@@ -19,12 +20,14 @@ class AppState extends ChangeNotifier {
   int get payDay => _payDay;
   String get userName => _userName;
   String get pin => _pin;
+  bool get lockEnabled => _lockEnabled;
 
   Future<void> _load() async {
     _role = _prefs.getString('role');
     _payDay = _prefs.getInt('pay_day') ?? 1;
     _userName = _prefs.getString('user_name') ?? '';
     _pin = _prefs.getString('pin') ?? '1234'; // تحميل الرقم السري
+    _lockEnabled = _prefs.getBool('app_lock_enabled') ?? false;
     _ready = true;
     notifyListeners();
   }
@@ -50,6 +53,12 @@ class AppState extends ChangeNotifier {
   Future<void> setPin(String newPin) async {
     _pin = newPin;
     await _prefs.setString('pin', newPin);
+    notifyListeners();
+  }
+
+  Future<void> setLockEnabled(bool value) async {
+    _lockEnabled = value;
+    await _prefs.setBool('app_lock_enabled', value);
     notifyListeners();
   }
 
