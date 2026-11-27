@@ -7,6 +7,9 @@ class AppConstants {
   static const double alertSpikeRatio = 1.15;
   static const int spikeMonthsWindow = 3;
 
+  // قفل التطبيق: المدة (بالثواني) التي يُسمح بالغياب فيها قبل طلب التحقق مجدداً
+  static const int lockTimeoutSeconds = 30;
+
   static const List<String> incomeTypes = ['ثابت', 'متغير', 'أخرى'];
 
   static const String roleManager = 'manager';
