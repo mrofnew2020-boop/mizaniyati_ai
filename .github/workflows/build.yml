@@ -10,61 +10,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
-          
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.1' 
+          flutter-version: '3.27.1'
           channel: stable
-          
+
       - name: Create Android project
         run: flutter create . --platforms=android --project-name=mizaniyati_ai
 
       - name: Clean previous builds
         run: flutter clean
 
-      # 1. فك تشفير المفتاح (الذي تم رفعه في الأسرار)
-      - name: Decode Keystore
+      # ترقية بيئة البناء لحل خطأ AAR Metadata
+      - name: Upgrade AGP and compileSdk
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/mizaniyati.p12
+          if [ -f android/settings.gradle ]; then
+            sed -i 's/com.android.application" version "[^"]*"/com.android.application" version "8.1.0"/' android/settings.gradle
+            sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.0.20"/' android/settings.gradle
+          fi
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i 's/id("com.android.application") version "[^"]*"/id("com.android.application") version "8.1.0"/' android/settings.gradle.kts
+            sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.0.20"/' android/settings.gradle.kts
+          fi
 
-      # 2. إنشاء ملف key.properties (الذي يقرأه Gradle تلقائياً)
-      - name: Create key.properties
-        run: |
-          cat > android/key.properties << EOF
-          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=mizaniyati.p12
-          storeType=PKCS12
-          EOF
-
-      # 3. إصلاح النصوص العربية
-      - name: Fix Arabic Text Encoding
-        run: |
-          python -c "
-          import glob
-          replacements = {
-            'ط§ظ„طµط§ظپظٹ': 'الصافي', 'ط¬.ظ…': 'ج.م', 'ط§ظ„ط¯ط®ظ„': 'الدخل',
-            'ط§ظ„ظ…طµط±ظˆظپ': 'المصروف', 'ظ…ظˆط§طµظ„ط§طھ': 'مواصلات', 'ط¹ط±ط¶ ط§ظ„ظƒظ„': 'عرض الكل',
-            'ظ…ظ† ط§ظ„ط¯ط®ظ„': 'من الدخل', 'ظ…ظ† ط§ظ„ط´ظ‡ط±': 'من الشهر', 'ظ†ظˆظپظ…ط¨ط±': 'نوفمبر',
-            'ظٹظ†ط§ظٹط±': 'يناير', 'ظپط¨ط±ط§ظٹط±': 'فبراير', 'ظ…ط§ط±ط³': 'مارس', 'ط£ط¨ط±ظٹظ„': 'أبريل',
-            'ظ…ط§ظٹظˆ': 'مايو', 'ظٹظˆظ†ظٹظˆ': 'يونيو', 'ظٹظˆظ„ظٹظˆ': 'يوليو', 'ط£ط؛ط³ط·ط³': 'أغسطس',
-            'ط³ط¨طھظ…ط¨ط±': 'سبتمبر', 'ط£ظƒطھظˆط¨ط±': 'أكتوبر', 'ط¯ظٹط³ظ…ط¨ط±': 'ديسمبر',
-            'ط·ط¹ط§ظ…': 'طعام', 'ط¨ظ‚ط§ظ„ط©': 'بقالة', 'ظپظˆط§طھظٹط±': 'فواتير', 'ط¥ظٹط¬ط§ط±': 'إيجار',
-            'ظƒظ‡ط±ط¨ط§ط،': 'كهرباء', 'ط؛ط§ط²': 'غاز', 'ظ…ط§ط،': 'ماء', 'ط¥ظ†طھط±ظ†طھ': 'إنترنت',
-            'طµطط©': 'صحة', 'طھط¹ظ„ظٹظ…': 'تعليم', 'طھط±ظپظٹظ‡': 'ترفيه', 'ظ…ظ„ط§ط¨ط³': 'ملابس',
-            'ط£ط®ط±ظ‰': 'أخرى', 'ط«ط§ط¨طھ': 'ثابت', 'ظ…طھط؛ظٹط±': 'متغير'
-          }
-          for file in glob.glob('lib/**/*.dart', recursive=True):
-              with open(file, 'r', encoding='utf-8') as f: content = f.read()
-              for k, v in replacements.items(): content = content.replace(k, v)
-              with open(file, 'w', encoding='utf-8') as f: f.write(content)
-          "
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle
+          elif [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' android/app/build.gradle.kts
+          fi
 
       - name: Add QUERY_ALL_PACKAGES
         run: |
@@ -72,13 +51,60 @@ jobs:
           if ! grep -q "QUERY_ALL_PACKAGES" "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>\n</manifest>|' "$MANIFEST"
           fi
-          
+
+      # توقيع ثابت: نفس المفتاح في كل بناء حتى يقبل أندرويد التحديث فوق النسخة المثبتة
+      - name: Prepare release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret $v is missing or empty"
+              exit 1
+            fi
+          done
+
+          KS="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KS"
+
+          # فحص مبكر: هل يُفتح الملف وهل الـ alias وكلمة المرور صحيحان؟
+          if ! keytool -list -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Cannot open keystore. Check KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_ALIAS match the same keystore file"
+            exit 1
+          fi
+
+          mkdir -p ~/.gradle
+          {
+            echo "android.injected.signing.store.file=$KS"
+            echo "android.injected.signing.store.password=$KEYSTORE_PASSWORD"
+            echo "android.injected.signing.key.alias=$KEY_ALIAS"
+            echo "android.injected.signing.key.password=$KEY_PASSWORD"
+          } >> ~/.gradle/gradle.properties
+
       - name: Get dependencies
         run: flutter pub get
-        
+
+      # رقم البناء يزيد تلقائياً مع كل تشغيل، لأن أندرويد يرفض تحديثاً برقم أقل من المثبّت
       - name: Build APK
-        run: flutter build apk --release --split-per-abi
-        
+        run: flutter build apk --release --split-per-abi --build-number=${{ github.run_number }}
+
+      # تأكد أن التوقيع ليس مفتاح debug، واطبع بصمة الشهادة (يجب أن تتطابق في كل البناءات)
+      - name: Verify signing certificate
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+            echo "== $apk"
+            OUT=$("$APKSIGNER" verify --print-certs "$apk")
+            echo "$OUT" | grep -E "certificate (DN|SHA-256)"
+            if echo "$OUT" | grep -q "CN=Android Debug"; then
+              echo "::error::APK is signed with the debug key, signing config was not applied"
+              exit 1
+            fi
+          done
+
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
