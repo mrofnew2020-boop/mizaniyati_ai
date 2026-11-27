@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +12,7 @@ import 'providers/category_provider.dart';
 import 'providers/expense_provider.dart';
 import 'providers/income_provider.dart';
 import 'providers/profile_provider.dart';
+import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +25,13 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await DatabaseHelper.instance.database;
   final prefs = await SharedPreferences.getInstance();
+  try {
+    await NotificationService.instance.init(prefs);
+    unawaited(NotificationService.instance
+        .syncAll(payDay: prefs.getInt('pay_day') ?? 1));
+  } catch (_) {
+    // الإشعارات اختيارية: لا نوقف التطبيق إن فشلت تهيئتها
+  }
   runApp(
     MultiProvider(
       providers: [
