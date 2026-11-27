@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/date_helper.dart';
 import '../../../providers/app_state.dart';
-import '../../../services/export_import_service.dart';
 import '../../analysis/analysis_screen.dart';
 import '../../ai/ai_assistant_screen.dart';
+import '../../backup/backup_screen.dart';
 import '../../expenses/expenses_screen.dart';
 import '../../expenses/expense_history_screen.dart';
 import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
 import '../../profile/profile_screen.dart';
+import '../../reminders/reminders_screen.dart';
 import '../../scenarios/scenarios_screen.dart';
 
 class AppDrawer extends StatelessWidget {
@@ -51,43 +51,37 @@ class AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
-            const Text('الإصدار: تجربة 1',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-            const SizedBox(height: 8),
-            _item(context, icon: Icons.dashboard_outlined, label: 'الرئيسية', onTap: () => Navigator.pop(context)),
-            if (isManager) ...[
-              _item(context, icon: Icons.trending_up, label: 'الدخل', screen: const IncomeScreen()),
-              _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
-              _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
-              _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
-              _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
-              _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
-              _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
-            ] else ...[
-              _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
-            ],
-            _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
-            
-            if (isManager)
-              ListTile(
-                leading: const Icon(Icons.backup, color: AppColors.success),
-                title: const Text('نسخة احتياطية شاملة', style: TextStyle(color: AppColors.textPrimary)),
-                onTap: () async {
-                  final fileName = 'mizaniyati_backup_${DateHelper.toDbDate(DateTime.now())}.json';
-                  final path = await ExportImportService().backupFullDatabase(fileName);
-                  if (context.mounted) {
-                    Navigator.pop(context);
-                    if (path != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم حفظ النسخة الاحتياطية بنجاح ✅'), backgroundColor: AppColors.success),
-                      );
-                    }
-                  }
-                },
+            // القائمة قابلة للتمرير حتى يبقى «تغيير الدور» ظاهراً دائماً في الأسفل
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  const SizedBox(height: 4),
+                  const Center(
+                    child: Text('الإصدار: 1.1',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                  ),
+                  const SizedBox(height: 8),
+                  _item(context, icon: Icons.dashboard_outlined, label: 'الرئيسية', onTap: () => Navigator.pop(context)),
+                  if (isManager) ...[
+                    _item(context, icon: Icons.trending_up, label: 'الدخل', screen: const IncomeScreen()),
+                    _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
+                    _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
+                    _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
+                    _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
+                    _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
+                    _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
+                  ] else ...[
+                    _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
+                  ],
+                  _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
+                  if (isManager) ...[
+                    _item(context, icon: Icons.backup_outlined, label: 'النسخ الاحتياطي', screen: const BackupScreen()),
+                    _item(context, icon: Icons.notifications_active_outlined, label: 'التذكيرات', screen: const RemindersScreen()),
+                  ],
+                ],
               ),
-
-            const Spacer(),
+            ),
             const Divider(),
             _item(context, icon: Icons.logout, label: 'تغيير الدور',
               onTap: () async {
