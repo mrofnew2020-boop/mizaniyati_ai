@@ -51,6 +51,9 @@ class AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(height: 4),
+            const Text('الإصدار: تجربة 1',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
             const SizedBox(height: 8),
             _item(context, icon: Icons.dashboard_outlined, label: 'الرئيسية', onTap: () => Navigator.pop(context)),
             if (isManager) ...[
