@@ -10,8 +10,6 @@ import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
-import '../../providers/income_provider.dart';
-import '../../providers/profile_provider.dart';
 import '../../services/export_import_service.dart';
 import '../shared/widgets/gradient_button.dart';
 
@@ -36,25 +34,15 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
 
     setState(() => _loading = true);
 
-    // محاولة استعادة النسخة الاحتياطية الشاملة أولاً
-    final isFullBackup = await _svc.restoreFullBackup(path);
-
-    if (isFullBackup) {
+    // النسخ الاحتياطية الشاملة تُستعاد من شاشة «النسخ الاحتياطي» فقط،
+    // حتى لا تُستبدل بياناتك بالخطأ أثناء استيراد مصروفات.
+    if (await _svc.inspectFullBackup(path) != null) {
       if (mounted) {
-        // إعادة تحميل كل البيانات في التطبيق
-        final appState = context.read<AppState>();
-        await context.read<ProfileProvider>().load();
-        await context.read<CategoryProvider>().load();
-        await context.read<IncomeProvider>().load(appState.payDay);
-        await context.read<ExpenseProvider>().load(appState.payDay);
-
         setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تمت استعادة النسخة الاحتياطية الشاملة بنجاح!'),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'هذا الملف نسخة احتياطية شاملة. لاستعادته افتح «النسخ الاحتياطي» من القائمة الجانبية'),
+        ));
       }
       return;
     }
@@ -129,8 +117,8 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            _card(icon: Icons.upload_file, title: 'استيراد / استعادة',
-              subtitle: 'اختر ملف JSON (سواء نسخة احتياطية شاملة أو ملف مصروفات)',
+            _card(icon: Icons.upload_file, title: 'استيراد مصروفات',
+              subtitle: 'اختر ملف مصروفات (JSON) أرسله لك أحد أفراد الأسرة. لاستعادة نسخة احتياطية شاملة استخدم «النسخ الاحتياطي»',
               actionLabel: 'اختيار ملف', onPressed: _pick),
             const SizedBox(height: 16),
             _card(icon: Icons.ios_share, title: 'تصدير مصروفاتي',
