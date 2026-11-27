@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
+import '../services/notification_service.dart';
 
 class AppState extends ChangeNotifier {
   AppState(this._prefs) { _load(); }
@@ -9,8 +10,9 @@ class AppState extends ChangeNotifier {
   String? _role;
   int _payDay = 1;
   String _userName = '';
-  String _pin = '1234'; // الرقم السري الافتراضي
+  String? _pin; // null = لم يُنشأ رقم سري للمدير بعد
   bool _lockEnabled = false; // قفل التطبيق بالبصمة/رمز الجهاز
+  DateTime? _lastBackupAt;
 
   bool get ready => _ready;
   String? get role => _role;
@@ -19,15 +21,21 @@ class AppState extends ChangeNotifier {
   bool get isRecorder => _role == AppConstants.roleRecorder;
   int get payDay => _payDay;
   String get userName => _userName;
-  String get pin => _pin;
+  String? get pin => _pin;
+  bool get hasPin => _pin != null;
   bool get lockEnabled => _lockEnabled;
+  DateTime? get lastBackupAt => _lastBackupAt;
 
   Future<void> _load() async {
     _role = _prefs.getString('role');
     _payDay = _prefs.getInt('pay_day') ?? 1;
     _userName = _prefs.getString('user_name') ?? '';
-    _pin = _prefs.getString('pin') ?? '1234'; // تحميل الرقم السري
+    // الرقم الافتراضي القديم 1234 يُعتبر غير مُعيَّن، فيُطلب من المدير إنشاء رقمه
+    final savedPin = _prefs.getString('pin');
+    _pin = (savedPin == null || savedPin == '1234') ? null : savedPin;
     _lockEnabled = _prefs.getBool('app_lock_enabled') ?? false;
+    _lastBackupAt = DateTime.tryParse(
+        _prefs.getString(NotificationService.lastBackupKey) ?? '');
     _ready = true;
     notifyListeners();
   }
@@ -42,6 +50,7 @@ class AppState extends ChangeNotifier {
     _payDay = day.clamp(1, 28);
     await _prefs.setInt('pay_day', _payDay);
     notifyListeners();
+    await NotificationService.instance.syncAll(payDay: _payDay);
   }
 
   Future<void> setUserName(String name) async {
@@ -60,6 +69,16 @@ class AppState extends ChangeNotifier {
     _lockEnabled = value;
     await _prefs.setBool('app_lock_enabled', value);
     notifyListeners();
+  }
+
+  /// يُستدعى بعد حفظ نسخة احتياطية بنجاح.
+  Future<void> markBackupDone() async {
+    _lastBackupAt = DateTime.now();
+    await _prefs.setString(
+        NotificationService.lastBackupKey, _lastBackupAt!.toIso8601String());
+    notifyListeners();
+    await NotificationService.instance
+        .syncAll(payDay: _payDay, forceBackup: true);
   }
 
   Future<void> resetRole() async {
