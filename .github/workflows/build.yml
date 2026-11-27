@@ -77,6 +77,36 @@ jobs:
             fi
           done
 
+      # دعم الإشعارات المجدولة (flutter_local_notifications): صلاحية + مستقبلات + desugaring
+      - name: Enable notifications support
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "RECEIVE_BOOT_COMPLETED" "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n</manifest>|' "$MANIFEST"
+          fi
+          if ! grep -q "ScheduledNotificationReceiver" "$MANIFEST"; then
+            sed -i 's|</application>|    <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n    <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n      <intent-filter>\n        <action android:name="android.intent.action.BOOT_COMPLETED"/>\n        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n        <action android:name="android.intent.action.QUICKBOOT_POWERON"/>\n        <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>\n      </intent-filter>\n    </receiver>\n  </application>|' "$MANIFEST"
+          fi
+
+          if [ -f android/app/build.gradle ]; then
+            GRADLE="android/app/build.gradle"
+            sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' "$GRADLE"
+            sed -i 's/defaultConfig {/defaultConfig {\n        multiDexEnabled true/' "$GRADLE"
+            printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n}\n' >> "$GRADLE"
+          elif [ -f android/app/build.gradle.kts ]; then
+            GRADLE="android/app/build.gradle.kts"
+            sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$GRADLE"
+            sed -i 's/defaultConfig {/defaultConfig {\n        multiDexEnabled = true/' "$GRADLE"
+            printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n' >> "$GRADLE"
+          else
+            echo "::error::android/app/build.gradle not found"
+            exit 1
+          fi
+          if ! grep -q "oreLibraryDesugaring" "$GRADLE"; then
+            echo "::error::Failed to enable core library desugaring"
+            exit 1
+          fi
+
       # توقيع ثابت: نفس المفتاح في كل بناء حتى يقبل أندرويد التحديث فوق النسخة المثبتة
       - name: Prepare release signing
         env:
