@@ -6,6 +6,7 @@ import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/app_state.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/lock/app_lock_gate.dart';
 import 'screens/recorder/recorder_home_screen.dart';
 import 'screens/role_selection/role_selection_screen.dart';
 import 'screens/splash/splash_screen.dart';
@@ -28,7 +29,7 @@ class MizaniyatiApp extends StatelessWidget {
       ],
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
+        child: AppLockGate(child: child ?? const SizedBox.shrink()),
       ),
       home: const _RootRouter(),
     );
