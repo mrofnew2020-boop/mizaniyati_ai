@@ -52,6 +52,31 @@ jobs:
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>\n</manifest>|' "$MANIFEST"
           fi
 
+      # دعم القفل بالبصمة (local_auth): نشاط Fragment + صلاحية + ثيم AppCompat
+      - name: Enable biometric support
+        run: |
+          ACT=$(find android/app/src/main -name 'MainActivity.*' | head -1)
+          if [ -z "$ACT" ]; then
+            echo "::error::MainActivity not found"
+            exit 1
+          fi
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$ACT"
+          if ! grep -q "FlutterFragmentActivity" "$ACT"; then
+            echo "::error::Failed to patch MainActivity"
+            exit 1
+          fi
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "USE_BIOMETRIC" "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n</manifest>|' "$MANIFEST"
+          fi
+
+          for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values-night/styles.xml; do
+            if [ -f "$f" ]; then
+              sed -i -E 's#parent="@android:style/Theme\.(Light|Black)\.NoTitleBar"#parent="Theme.AppCompat.DayNight.NoActionBar"#g' "$f"
+            fi
+          done
+
       # توقيع ثابت: نفس المفتاح في كل بناء حتى يقبل أندرويد التحديث فوق النسخة المثبتة
       - name: Prepare release signing
         env:
