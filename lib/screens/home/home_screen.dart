@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/theme/glass.dart';
 import '../../core/db/database_helper.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
@@ -159,21 +160,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
+                    GlassCard(
+                      blur: true,
+                      radius: 24,
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 24),
-                      decoration: BoxDecoration(
-                        color: AppColors.card.withOpacity(0.5),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withOpacity(0.1)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primaryBlue.withOpacity(0.15),
-                            blurRadius: 30,
-                            spreadRadius: 5,
-                          ),
-                        ],
-                      ),
                       child: Column(
                         children: [
                           BalanceRing(income: income, expense: expense.periodTotal),
@@ -194,13 +185,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(height: 12),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16),
-                              child: Container(
+                              child: GlassCard(
+                                radius: 16,
+                                tint: AppColors.primaryBlue,
+                                borderColor: AppColors.primaryBlue.withOpacity(0.3),
                                 padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.cardElevated.withOpacity(0.8),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
-                                ),
                                 child: Row(
                                   children: [
                                     Container(
@@ -277,13 +266,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _miniStat({required String label, required double value, required Color color, required IconData icon}) {
     return Expanded(
-      child: Container(
+      child: GlassCard(
+        radius: 16,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.cardElevated.withOpacity(0.7),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -313,13 +298,12 @@ class _HomeScreenState extends State<HomeScreen> {
       AlertSeverity.warning => Icons.warning_amber_rounded,
       AlertSeverity.info => Icons.info_outline,
     };
-    return Container(
+    return GlassCard(
       margin: const EdgeInsets.only(bottom: 10),
+      radius: 14,
+      tint: color,
+      borderColor: color.withOpacity(0.4),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.4))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -341,14 +325,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _expenseTile(Expense e) {
-    return Container(
+    return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
+      radius: 14,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.card.withOpacity(0.7),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
-      ),
       child: Row(
         children: [
           Container(
@@ -379,14 +359,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _emptyCard(String msg) => Container(
+  Widget _emptyCard(String msg) => GlassCard(
         width: double.infinity,
+        radius: 16,
         padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.card.withOpacity(0.7),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
-        ),
         child: Column(
           children: [
             const Icon(Icons.inbox_outlined, color: AppColors.textMuted, size: 42),
