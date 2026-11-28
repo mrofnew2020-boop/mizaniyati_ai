@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
+import 'glass.dart';
 
 class AppTheme {
   AppTheme._();
@@ -22,10 +23,27 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.background,
+      // الشاشات شفافة: الخلفية الزجاجية تأتي من GlassPageTransitionsBuilder
+      scaffoldBackgroundColor: Colors.transparent,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: GlassPageTransitionsBuilder(),
+        TargetPlatform.iOS: GlassPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: GlassPageTransitionsBuilder(),
+        TargetPlatform.linux: GlassPageTransitionsBuilder(),
+        TargetPlatform.macOS: GlassPageTransitionsBuilder(),
+        TargetPlatform.windows: GlassPageTransitionsBuilder(),
+      }),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrimColor: const Color(0x66050810),
+      ),
       textTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.background,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: true,
         systemOverlayStyle: SystemUiOverlayStyle.light,
@@ -37,19 +55,20 @@ class AppTheme {
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
       ),
       cardTheme: CardTheme(
-        color: AppColors.card,
+        color: Colors.white.withOpacity(0.07),
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
-            color: AppColors.primaryBlue.withOpacity(0.15),
+            color: Colors.white.withOpacity(GlassStyle.borderOpacity),
             width: 1,
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.cardElevated,
+        fillColor: Colors.white.withOpacity(0.07),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -57,7 +76,7 @@ class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.divider, width: 1),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.14), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
