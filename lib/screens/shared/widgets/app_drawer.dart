@@ -12,6 +12,7 @@ import '../../expenses/expenses_screen.dart';
 import '../../expenses/expense_history_screen.dart';
 import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
+import '../../inventory/inventory_screen.dart';
 import '../../profile/profile_screen.dart';
 import '../../reminders/reminders_screen.dart';
 import '../../scenarios/scenarios_screen.dart';
@@ -104,6 +105,7 @@ class AppDrawer extends StatelessWidget {
                           _item(context, icon: Icons.trending_up, label: 'الدخل', screen: const IncomeScreen()),
                           _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
                           _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
+                          _item(context, icon: Icons.fact_check_outlined, label: 'الجرد', screen: const InventoryScreen()),
                           _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
                           _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
                           _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
