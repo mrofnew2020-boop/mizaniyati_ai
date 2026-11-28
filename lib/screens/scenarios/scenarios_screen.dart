@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/date_helper.dart';
 import '../../core/utils/scenario_calculator.dart';
 import '../../models/expense_category.dart';
+import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
@@ -17,7 +19,7 @@ class ScenariosScreen extends StatefulWidget {
 }
 
 class _ScenariosScreenState extends State<ScenariosScreen> {
-  // 0: السقوف فقط (السيناريو الأول)، 1: السقوف + الفعلي (السيناريو الثاني)
+  // 0: السقوف فقط، 1: السقوف + الفعلي، 2: حسب وتيرتك
   int _mode = 0;
 
   @override
@@ -25,6 +27,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
     final income = context.watch<IncomeProvider>().periodTotal;
     final categories = context.watch<CategoryProvider>().categories;
     final expense = context.watch<ExpenseProvider>();
+    final payDay = context.watch<AppState>().payDay;
 
     final result = ScenarioCalculator.compute(
       categories: categories,
@@ -32,12 +35,23 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       periodExpenseTotal: expense.periodTotal,
     );
 
+    final (periodStart, periodEnd) = DateHelper.currentPeriod(payDay);
+    final pace = ScenarioCalculator.computePace(
+      categories: categories,
+      categoryTotals: expense.categoryTotals,
+      periodExpenseTotal: expense.periodTotal,
+      periodStart: periodStart,
+      periodEnd: periodEnd,
+      today: DateTime.now(),
+    );
+
     // السيناريو الأول: الدخل - مجموع السقوف
     final totalCaps = result.reservedCaps;
     // السيناريو الثاني: الدخل - (السقوف + التجاوزات + المصروفات بلا سقف)
     final planned = result.planned;
 
-    final shownTotal = _mode == 0 ? totalCaps : planned;
+    final double shownTotal =
+        _mode == 0 ? totalCaps : (_mode == 1 ? planned : pace.projectedTotal);
     final difference = income - shownTotal;
     final isSurplus = difference >= 0;
     final extra = planned - totalCaps;
@@ -74,7 +88,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
               child: Column(
                 children: [
                   Text(
-                    isSurplus ? 'فائض متوقع' : 'عجز متوقع',
+                    _heroTitle(isSurplus),
                     style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
@@ -87,7 +101,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _stat('الدخل الفعلي', income),
-                      _stat(_mode == 0 ? 'إجمالي السقوف' : 'المصروفات المحتسبة', shownTotal),
+                      _stat(_totalLabel(), shownTotal),
                     ],
                   ),
                 ],
@@ -97,11 +111,11 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Expanded(child: _miniStat('سقوف محجوزة', result.reservedCaps, AppColors.primaryBlue)),
+                  Expanded(child: _miniStat('سقوف محجوزة', CurrencyFormatter.formatShort(result.reservedCaps), AppColors.primaryBlue)),
                   const SizedBox(width: 8),
-                  Expanded(child: _miniStat('تجاوزات', result.overruns, AppColors.danger)),
+                  Expanded(child: _miniStat('تجاوزات', CurrencyFormatter.formatShort(result.overruns), AppColors.danger)),
                   const SizedBox(width: 8),
-                  Expanded(child: _miniStat('بلا سقف', result.uncapped, AppColors.warning)),
+                  Expanded(child: _miniStat('بلا سقف', CurrencyFormatter.formatShort(result.uncapped), AppColors.warning)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -112,19 +126,83 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.6),
               ),
             ],
+            if (_mode == 2) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: _miniStat('صُرف حتى الآن', CurrencyFormatter.formatShort(pace.actualSoFar), AppColors.primaryBlue)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _miniStat('المعدل اليومي', CurrencyFormatter.formatShort(pace.dailyRate), AppColors.warning)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _miniStat('أيام متبقية', '${pace.remainingDays}', AppColors.primaryPink)),
+                ],
+              ),
+              if (pace.elapsedDays < 7) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.warning.withOpacity(0.4)),
+                  ),
+                  child: Text(
+                    'الفترة في بدايتها (اليوم ${pace.elapsedDays} من ${pace.totalDays})، فالتوقع تقريبي ويزداد دقة بعد أسبوع تقريباً.',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.6),
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 28),
             Text(
-              _mode == 0 ? 'توزيع السقوف من الدخل' : 'تفاصيل المصروفات المحتسبة',
+              _sectionTitle(),
               style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             if (_mode == 0) ..._capsOnlyList(categories.where((c) => c.hasCap).toList(), income)
-            else ..._detailList(result, income),
+            else if (_mode == 1) ..._detailList(result)
+            else ..._paceList(pace),
             const SizedBox(height: 40),
           ],
         ),
       ),
     );
+  }
+
+  // ---------- النصوص حسب السيناريو ----------
+
+  String _heroTitle(bool surplus) {
+    switch (_mode) {
+      case 1:
+        return surplus ? 'متاح بعد السقوف والفعلي' : 'عجز بعد السقوف والفعلي';
+      case 2:
+        return surplus ? 'فائض متوقع في نهاية الفترة' : 'عجز متوقع في نهاية الفترة';
+      default:
+        return surplus ? 'متاح بعد السقوف' : 'عجز بعد السقوف';
+    }
+  }
+
+  String _totalLabel() {
+    switch (_mode) {
+      case 1:
+        return 'المصروفات المحتسبة';
+      case 2:
+        return 'المصروفات المتوقعة';
+      default:
+        return 'إجمالي السقوف';
+    }
+  }
+
+  String _sectionTitle() {
+    switch (_mode) {
+      case 1:
+        return 'تفاصيل المصروفات المحتسبة';
+      case 2:
+        return 'التوقع لكل تصنيف';
+      default:
+        return 'توزيع السقوف من الدخل';
+    }
   }
 
   // ---------- مفتاح التبديل ----------
@@ -137,18 +215,21 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
           onTap: () => setState(() => _mode = mode),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
             decoration: BoxDecoration(
               gradient: selected ? AppColors.primaryGradient : null,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.textSecondary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),
@@ -166,11 +247,12 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       child: Row(children: [
         cell(0, 'السقوف فقط'),
         cell(1, 'السقوف + الفعلي'),
+        cell(2, 'حسب وتيرتك'),
       ]),
     );
   }
 
-  // ---------- السيناريو الأول (كما كان) ----------
+  // ---------- السيناريو الأول: السقوف فقط ----------
 
   List<Widget> _capsOnlyList(List<ExpenseCategory> cappedCategories, double income) {
     if (cappedCategories.isEmpty) {
@@ -207,9 +289,9 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
     }).toList();
   }
 
-  // ---------- السيناريو الثاني ----------
+  // ---------- السيناريو الثاني: السقوف + الفعلي ----------
 
-  List<Widget> _detailList(ScenarioResult result, double income) {
+  List<Widget> _detailList(ScenarioResult result) {
     if (result.rows.isEmpty) {
       return const [
         Text('لا توجد سقوف ولا مصروفات فعلية في هذه الفترة', style: TextStyle(color: AppColors.textSecondary)),
@@ -231,6 +313,71 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
         ? 'السقف ${CurrencyFormatter.formatShort(r.cap!)} · الفعلي ${CurrencyFormatter.formatShort(r.actual)}'
         : 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
 
+    return _rowCard(
+      name: r.name,
+      subtitle: subtitle,
+      amount: r.counted,
+      highlight: over,
+      tags: [
+        if (over) _tag('تجاوز السقف', AppColors.danger)
+        else if (!r.hasCap) _tag('بلا سقف', AppColors.warning),
+      ],
+    );
+  }
+
+  // ---------- السيناريو الثالث: حسب وتيرتك ----------
+
+  List<Widget> _paceList(PaceResult pace) {
+    if (pace.rows.isEmpty) {
+      return const [
+        Text('لا توجد مصروفات فعلية أو ثابتة بسقف في هذه الفترة', style: TextStyle(color: AppColors.textSecondary)),
+      ];
+    }
+    return [
+      ...pace.rows.map(_paceRow),
+      const SizedBox(height: 8),
+      const Text(
+        'التصنيفات المتغيرة تُمدَّد بمعدل صرفك اليومي حتى آخر الفترة. والثابتة تُحسب بسقفها (أو بفعليها إن لم يكن لها سقف). والتوقع تقريبي: مشتريات كبيرة مبكرة ترفعه.',
+        style: TextStyle(color: AppColors.textMuted, fontSize: 11, height: 1.6),
+      ),
+    ];
+  }
+
+  Widget _paceRow(PaceRow r) {
+    final over = r.projectedOverCap;
+    String subtitle;
+    if (r.isFixed) {
+      subtitle = r.hasCap
+          ? 'السقف ${CurrencyFormatter.formatShort(r.cap!)} · الفعلي ${CurrencyFormatter.formatShort(r.actual)}'
+          : 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
+    } else if (r.isOther) {
+      subtitle = 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
+    } else {
+      subtitle = 'الفعلي ${CurrencyFormatter.formatShort(r.actual)} · المتوقع ${CurrencyFormatter.formatShort(r.projected)}'
+          '${r.hasCap ? " · السقف ${CurrencyFormatter.formatShort(r.cap!)}" : ""}';
+    }
+
+    return _rowCard(
+      name: r.name,
+      subtitle: subtitle,
+      amount: r.projected,
+      highlight: over,
+      tags: [
+        if (r.isFixed) _tag('ثابت', AppColors.primaryBlue),
+        if (over) _tag(r.isFixed ? 'تجاوز السقف' : 'متوقع تجاوز', AppColors.danger),
+      ],
+    );
+  }
+
+  // ---------- مكونات مشتركة ----------
+
+  Widget _rowCard({
+    required String name,
+    required String subtitle,
+    required double amount,
+    required bool highlight,
+    required List<Widget> tags,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
@@ -238,7 +385,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
         color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: over ? AppColors.danger.withOpacity(0.4) : Colors.white.withOpacity(0.05),
+          color: highlight ? AppColors.danger.withOpacity(0.4) : Colors.white.withOpacity(0.05),
         ),
       ),
       child: Row(
@@ -251,29 +398,26 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
                   children: [
                     Flexible(
                       child: Text(
-                        r.name,
+                        name,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    if (over) ...[
+                    for (final t in tags) ...[
                       const SizedBox(width: 6),
-                      _tag('تجاوز السقف', AppColors.danger),
-                    ] else if (!r.hasCap) ...[
-                      const SizedBox(width: 6),
-                      _tag('بلا سقف', AppColors.warning),
+                      t,
                     ],
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11, height: 1.5)),
               ],
             ),
           ),
           Text(
-            CurrencyFormatter.formatShort(r.counted),
+            CurrencyFormatter.formatShort(amount),
             style: TextStyle(
-              color: over ? AppColors.danger : AppColors.primaryPink,
+              color: highlight ? AppColors.danger : AppColors.primaryPink,
               fontWeight: FontWeight.bold,
               fontSize: 16,
             ),
@@ -294,7 +438,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
     );
   }
 
-  Widget _miniStat(String label, double value, Color color) {
+  Widget _miniStat(String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
@@ -307,7 +451,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
           Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
           const SizedBox(height: 4),
           Text(
-            CurrencyFormatter.formatShort(value),
+            value,
             style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800),
           ),
         ],
