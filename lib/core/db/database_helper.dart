@@ -19,10 +19,40 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
     );
+  }
+
+  // ترقية قاعدة البيانات للمستخدمين الحاليين دون فقدان أي بيانات
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createInventoriesTable(db);
+    }
+  }
+
+  Future<void> _createInventoriesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        inventory_date TEXT NOT NULL,
+        income_total REAL NOT NULL,
+        expense_before REAL NOT NULL,
+        expense_today REAL NOT NULL,
+        prev_adjustments REAL NOT NULL DEFAULT 0,
+        expected_balance REAL NOT NULL,
+        cash REAL NOT NULL,
+        bank REAL NOT NULL,
+        actual_balance REAL NOT NULL,
+        difference REAL NOT NULL,
+        reason TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_inventory_date ON inventories(inventory_date)');
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -106,6 +136,8 @@ class DatabaseHelper {
         imported_at TEXT NOT NULL
       )
     ''');
+
+    await _createInventoriesTable(db);
 
     final now = DateTime.now().toIso8601String();
     for (int i = 0; i < AppConstants.defaultCategories.length; i++) {
@@ -301,6 +333,7 @@ class DatabaseHelper {
       'income_entries': await db.query('income_entries'),
       'expense_categories': await db.query('expense_categories'),
       'expenses': await db.query('expenses'),
+      'inventories': await db.query('inventories'),
       'backup_date': DateTime.now().toIso8601String(),
     };
   }
