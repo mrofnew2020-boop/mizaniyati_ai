@@ -11,6 +11,7 @@ import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../services/export_import_service.dart';
+import '../shared/widgets/app_drawer.dart';
 
 class RecorderHomeScreen extends StatefulWidget {
   const RecorderHomeScreen({super.key});
@@ -58,6 +59,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
     final todayTotal = todayExpenses.fold<double>(0, (sum, e) => sum + e.amount);
 
     return Scaffold(
+      drawer: const AppDrawer(),
       appBar: AppBar(
         title: const Text('مسجّل المصروفات'),
         actions: [
