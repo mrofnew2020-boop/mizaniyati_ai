@@ -1,7 +1,9 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/glass.dart';
 import '../../../providers/app_state.dart';
 import '../../analysis/analysis_screen.dart';
 import '../../ai/ai_assistant_screen.dart';
@@ -26,83 +28,137 @@ class AppDrawer extends StatelessWidget {
         : (isManager ? 'مدير الميزانية' : 'عضو');
 
     return Drawer(
-      backgroundColor: AppColors.card,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
+      // لوح زجاجي: تمويه الشاشة خلفه + تدرج أبيض شفاف + حافة داخلية لامعة
+      child: ClipRRect(
+        borderRadius: const BorderRadiusDirectional.only(
+          topEnd: Radius.circular(30),
+          bottomEnd: Radius.circular(30),
+        ),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: GlassStyle.drawerBlur, sigmaY: GlassStyle.drawerBlur),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  Colors.white.withOpacity(0.20),
+                  Colors.white.withOpacity(0.05),
+                ],
+              ),
+              border: BorderDirectional(
+                end: BorderSide(color: Colors.white.withOpacity(0.22)),
+              ),
+            ),
+            child: SafeArea(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const CircleAvatar(
-                    radius: 30, backgroundColor: Colors.white24,
-                    child: Icon(Icons.person, color: Colors.white, size: 34)),
-                  const SizedBox(height: 12),
-                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10)),
-                    child: Text(isManager ? 'مدير الميزانية' : 'مسجّل مصروفات', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [
+                        AppColors.primaryBlue.withOpacity(0.40),
+                        AppColors.primaryPink.withOpacity(0.40),
+                      ]),
+                      border: Border(
+                        bottom: BorderSide(color: Colors.white.withOpacity(0.2)),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 30,
+                          backgroundColor: Colors.white.withOpacity(0.22),
+                          child: const Icon(Icons.person, color: Colors.white, size: 34)),
+                        const SizedBox(height: 12),
+                        Text(name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: Colors.white.withOpacity(0.22), borderRadius: BorderRadius.circular(10)),
+                              child: Text(isManager ? 'مدير الميزانية' : 'مسجّل مصروفات', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text('الإصدار: 1.2',
+                              style: TextStyle(color: Colors.white70, fontSize: 11)),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-            // القائمة قابلة للتمرير حتى يبقى «تغيير الدور» ظاهراً دائماً في الأسفل
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  const SizedBox(height: 4),
-                  const Center(
-                    child: Text('الإصدار: 1.1',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                  // القائمة قابلة للتمرير حتى يبقى «تغيير الدور» ظاهراً دائماً في الأسفل
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.only(top: 8),
+                      children: [
+                        _item(context, icon: Icons.dashboard_outlined, label: 'الرئيسية', selected: true, onTap: () => Navigator.pop(context)),
+                        if (isManager) ...[
+                          _item(context, icon: Icons.trending_up, label: 'الدخل', screen: const IncomeScreen()),
+                          _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
+                          _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
+                          _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
+                          _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
+                          _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
+                          _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
+                        ] else ...[
+                          _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
+                        ],
+                        _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
+                        if (isManager) ...[
+                          _item(context, icon: Icons.backup_outlined, label: 'النسخ الاحتياطي', screen: const BackupScreen()),
+                          _item(context, icon: Icons.notifications_active_outlined, label: 'التذكيرات', screen: const RemindersScreen()),
+                        ],
+                      ],
+                    ),
                   ),
+                  Divider(color: Colors.white.withOpacity(0.18)),
+                  _item(context, icon: Icons.logout, label: 'تغيير الدور',
+                    onTap: () async {
+                      await context.read<AppState>().resetRole();
+                      if (context.mounted) Navigator.pop(context);
+                    }),
                   const SizedBox(height: 8),
-                  _item(context, icon: Icons.dashboard_outlined, label: 'الرئيسية', onTap: () => Navigator.pop(context)),
-                  if (isManager) ...[
-                    _item(context, icon: Icons.trending_up, label: 'الدخل', screen: const IncomeScreen()),
-                    _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
-                    _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
-                    _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
-                    _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
-                    _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
-                    _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
-                  ] else ...[
-                    _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
-                  ],
-                  _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
-                  if (isManager) ...[
-                    _item(context, icon: Icons.backup_outlined, label: 'النسخ الاحتياطي', screen: const BackupScreen()),
-                    _item(context, icon: Icons.notifications_active_outlined, label: 'التذكيرات', screen: const RemindersScreen()),
-                  ],
                 ],
               ),
             ),
-            const Divider(),
-            _item(context, icon: Icons.logout, label: 'تغيير الدور',
-              onTap: () async {
-                await context.read<AppState>().resetRole();
-                if (context.mounted) Navigator.pop(context);
-              }),
-            const SizedBox(height: 8),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _item(BuildContext context, {required IconData icon, required String label, Widget? screen, VoidCallback? onTap}) {
-    return ListTile(
-      leading: Icon(icon, color: AppColors.textPrimary),
-      title: Text(label, style: const TextStyle(color: AppColors.textPrimary)),
-      onTap: onTap ?? () {
-        Navigator.pop(context);
-        if (screen != null) Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-      },
+  Widget _item(BuildContext context, {required IconData icon, required String label, Widget? screen, VoidCallback? onTap, bool selected = false}) {
+    final color = selected ? AppColors.primaryBlue : AppColors.textPrimary;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+      decoration: selected
+          ? BoxDecoration(
+              color: AppColors.primaryBlue.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.primaryBlue.withOpacity(0.4)),
+              boxShadow: [
+                BoxShadow(color: AppColors.primaryBlue.withOpacity(0.25), blurRadius: 18),
+              ],
+            )
+          : null,
+      child: ListTile(
+        dense: true,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        leading: Icon(icon, color: color),
+        title: Text(label, style: TextStyle(color: color, fontWeight: selected ? FontWeight.w700 : FontWeight.w600)),
+        onTap: onTap ?? () {
+          Navigator.pop(context);
+          if (screen != null) Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+        },
+      ),
     );
   }
 }
