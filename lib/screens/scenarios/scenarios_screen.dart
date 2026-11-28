@@ -3,25 +3,44 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/scenario_calculator.dart';
+import '../../models/expense_category.dart';
 import '../../providers/category_provider.dart';
+import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
 
-class ScenariosScreen extends StatelessWidget {
+class ScenariosScreen extends StatefulWidget {
   const ScenariosScreen({super.key});
+
+  @override
+  State<ScenariosScreen> createState() => _ScenariosScreenState();
+}
+
+class _ScenariosScreenState extends State<ScenariosScreen> {
+  // 0: السقوف فقط (السيناريو الأول)، 1: السقوف + الفعلي (السيناريو الثاني)
+  int _mode = 0;
 
   @override
   Widget build(BuildContext context) {
     final income = context.watch<IncomeProvider>().periodTotal;
     final categories = context.watch<CategoryProvider>().categories;
+    final expense = context.watch<ExpenseProvider>();
 
-    double totalCaps = 0;
-    final cappedCategories = categories.where((c) => c.hasCap).toList();
-    for (var cat in cappedCategories) {
-      totalCaps += cat.cap!;
-    }
+    final result = ScenarioCalculator.compute(
+      categories: categories,
+      categoryTotals: expense.categoryTotals,
+      periodExpenseTotal: expense.periodTotal,
+    );
 
-    final difference = income - totalCaps;
+    // السيناريو الأول: الدخل - مجموع السقوف
+    final totalCaps = result.reservedCaps;
+    // السيناريو الثاني: الدخل - (السقوف + التجاوزات + المصروفات بلا سقف)
+    final planned = result.planned;
+
+    final shownTotal = _mode == 0 ? totalCaps : planned;
+    final difference = income - shownTotal;
     final isSurplus = difference >= 0;
+    final extra = planned - totalCaps;
 
     return Scaffold(
       appBar: AppBar(title: const Text('السيناريوهات')),
@@ -30,6 +49,8 @@ class ScenariosScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _toggle(),
+            const SizedBox(height: 16),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
@@ -66,48 +87,230 @@ class ScenariosScreen extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _stat('الدخل الفعلي', income),
-                      _stat('إجمالي السقوف', totalCaps),
+                      _stat(_mode == 0 ? 'إجمالي السقوف' : 'المصروفات المحتسبة', shownTotal),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 32),
-            const Text('توزيع السقوف من الدخل', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+            if (_mode == 1) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: _miniStat('سقوف محجوزة', result.reservedCaps, AppColors.primaryBlue)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _miniStat('تجاوزات', result.overruns, AppColors.danger)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _miniStat('بلا سقف', result.uncapped, AppColors.warning)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                extra > 0.005
+                    ? 'النتيجة أقل من السيناريو الأول بمقدار ${CurrencyFormatter.formatShort(extra)} بسبب التجاوزات والمصروفات التي بلا سقف.'
+                    : 'النتيجة مطابقة للسيناريو الأول: لا توجد تجاوزات ولا مصروفات بلا سقف.',
+                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.6),
+              ),
+            ],
+            const SizedBox(height: 28),
+            Text(
+              _mode == 0 ? 'توزيع السقوف من الدخل' : 'تفاصيل المصروفات المحتسبة',
+              style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 12),
-            if (cappedCategories.isEmpty)
-              const Text('لا توجد تصنيفات لها سقوف مالية حالياً', style: TextStyle(color: AppColors.textSecondary))
-            else
-              ...cappedCategories.map((cat) {
-                final percentOfIncome = income > 0 ? (cat.cap! / income) * 100 : 0;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(0.05)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(cat.name, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 4),
-                            Text('يمثل ${percentOfIncome.toStringAsFixed(1)}% من دخلك', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                      Text(CurrencyFormatter.formatShort(cat.cap!), style: const TextStyle(color: AppColors.primaryPink, fontWeight: FontWeight.bold, fontSize: 16)),
-                    ],
-                  ),
-                );
-              }),
+            if (_mode == 0) ..._capsOnlyList(categories.where((c) => c.hasCap).toList(), income)
+            else ..._detailList(result, income),
             const SizedBox(height: 40),
           ],
         ),
+      ),
+    );
+  }
+
+  // ---------- مفتاح التبديل ----------
+
+  Widget _toggle() {
+    Widget cell(int mode, String label) {
+      final selected = _mode == mode;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _mode = mode),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              gradient: selected ? AppColors.primaryGradient : null,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(children: [
+        cell(0, 'السقوف فقط'),
+        cell(1, 'السقوف + الفعلي'),
+      ]),
+    );
+  }
+
+  // ---------- السيناريو الأول (كما كان) ----------
+
+  List<Widget> _capsOnlyList(List<ExpenseCategory> cappedCategories, double income) {
+    if (cappedCategories.isEmpty) {
+      return const [
+        Text('لا توجد تصنيفات لها سقوف مالية حالياً', style: TextStyle(color: AppColors.textSecondary)),
+      ];
+    }
+    return cappedCategories.map<Widget>((cat) {
+      final double percentOfIncome = income > 0 ? (cat.cap! / income) * 100 : 0;
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.05)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(cat.name, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text('يمثل ${percentOfIncome.toStringAsFixed(1)}% من دخلك', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                ],
+              ),
+            ),
+            Text(CurrencyFormatter.formatShort(cat.cap!), style: const TextStyle(color: AppColors.primaryPink, fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+        ),
+      );
+    }).toList();
+  }
+
+  // ---------- السيناريو الثاني ----------
+
+  List<Widget> _detailList(ScenarioResult result, double income) {
+    if (result.rows.isEmpty) {
+      return const [
+        Text('لا توجد سقوف ولا مصروفات فعلية في هذه الفترة', style: TextStyle(color: AppColors.textSecondary)),
+      ];
+    }
+    return [
+      ...result.rows.map(_detailRow),
+      const SizedBox(height: 8),
+      const Text(
+        'يُحسب السقف كاملاً لكل تصنيف له سقف حتى لو لم تصل إليه، وإذا تجاوزته يُحسب المصروف الفعلي. وتُضاف المصروفات الفعلية للتصنيفات التي بلا سقف.',
+        style: TextStyle(color: AppColors.textMuted, fontSize: 11, height: 1.6),
+      ),
+    ];
+  }
+
+  Widget _detailRow(ScenarioRow r) {
+    final over = r.overCap;
+    final subtitle = r.hasCap
+        ? 'السقف ${CurrencyFormatter.formatShort(r.cap!)} · الفعلي ${CurrencyFormatter.formatShort(r.actual)}'
+        : 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: over ? AppColors.danger.withOpacity(0.4) : Colors.white.withOpacity(0.05),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        r.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    if (over) ...[
+                      const SizedBox(width: 6),
+                      _tag('تجاوز السقف', AppColors.danger),
+                    ] else if (!r.hasCap) ...[
+                      const SizedBox(width: 6),
+                      _tag('بلا سقف', AppColors.warning),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+              ],
+            ),
+          ),
+          Text(
+            CurrencyFormatter.formatShort(r.counted),
+            style: TextStyle(
+              color: over ? AppColors.danger : AppColors.primaryPink,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tag(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _miniStat(String label, double value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+          const SizedBox(height: 4),
+          Text(
+            CurrencyFormatter.formatShort(value),
+            style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800),
+          ),
+        ],
       ),
     );
   }
