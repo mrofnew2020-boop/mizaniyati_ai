@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/glass.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
@@ -36,6 +36,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   List<Inventory> _history = [];
   bool _loading = true;
   bool _saving = false;
+
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
 
   static DateTime _today() {
     final n = DateTime.now();
@@ -190,8 +193,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
               child: const Text('إلغاء')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حذف',
-                  style: TextStyle(color: AppColors.danger))),
+              child: Text('حذف',
+                  style: TextStyle(color: pal.danger))),
         ],
       ),
     );
@@ -204,7 +207,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(msg),
-      backgroundColor: ok ? AppColors.success : AppColors.danger,
+      backgroundColor: ok ? pal.success : pal.danger,
     ));
   }
 
@@ -225,7 +228,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _openDetails(
       title: 'الدخل حتى ${DateHelper.formatArabic(_day)}',
       total: _calc?.incomeTotal ?? 0,
-      color: AppColors.success,
+      color: pal.success,
       rows: list.map((e) {
         final parts = <String>[DateHelper.formatArabic(DateTime.parse(e.date))];
         if (e.note != null && e.note!.isNotEmpty) parts.add(e.note!);
@@ -240,7 +243,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _openDetails(
       title: 'المنصرف قبل ${DateHelper.formatArabic(_day)}',
       total: _calc?.expenseBefore ?? 0,
-      color: AppColors.danger,
+      color: pal.danger,
       rows: list.map(_expenseRow).toList(),
     );
   }
@@ -251,7 +254,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _openDetails(
       title: 'منصرف يوم ${DateHelper.formatArabic(_day)}',
       total: _calc?.expenseToday ?? 0,
-      color: AppColors.danger,
+      color: pal.danger,
       rows: list.map(_expenseRow).toList(),
     );
   }
@@ -272,8 +275,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
         maxChildSize: 0.95,
         expand: false,
         builder: (ctx, scroll) => Container(
-          decoration: const BoxDecoration(
-            color: AppColors.card,
+          decoration: BoxDecoration(
+            color: pal.card,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: ListView.builder(
@@ -289,7 +292,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: AppColors.textMuted,
+                          color: pal.textMuted,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -297,8 +300,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     const SizedBox(height: 14),
                     Text(title,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            color: AppColors.textPrimary,
+                        style: TextStyle(
+                            color: pal.textPrimary,
                             fontSize: 17,
                             fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
@@ -309,12 +312,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           fontSize: 14,
                           fontWeight: FontWeight.w700),
                     ),
-                    const Divider(height: 24, color: AppColors.divider),
+                    Divider(height: 24, color: pal.divider),
                     if (rows.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.all(24),
                         child: Text('لا توجد عمليات',
-                            style: TextStyle(color: AppColors.textSecondary)),
+                            style: TextStyle(color: pal.textSecondary)),
                       ),
                   ],
                 );
@@ -329,13 +332,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(r.title,
-                              style: const TextStyle(
-                                  color: AppColors.textPrimary,
+                              style: TextStyle(
+                                  color: pal.textPrimary,
                                   fontWeight: FontWeight.w600)),
                           if (r.subtitle.isNotEmpty)
                             Text(r.subtitle,
-                                style: const TextStyle(
-                                    color: AppColors.textMuted, fontSize: 12)),
+                                style: TextStyle(
+                                    color: pal.textMuted, fontSize: 12)),
                         ],
                       ),
                     ),
@@ -358,8 +361,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   // ---------- مساعدات العرض ----------
 
   Color _diffColor(double d) => d > 0
-      ? AppColors.success
-      : (d < 0 ? AppColors.danger : AppColors.primaryBlue);
+      ? pal.success
+      : (d < 0 ? pal.danger : pal.primaryBlue);
 
   String _diffLabel(double d) {
     if (d > 0) return 'زيادة: ${CurrencyFormatter.format(d)}';
@@ -391,8 +394,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
               child: Text(label,
                   style: TextStyle(
                       color: strong
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
+                          ? pal.textPrimary
+                          : pal.textSecondary,
                       fontSize: strong ? 15 : 14,
                       fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
             ),
@@ -403,8 +406,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     fontWeight: FontWeight.w800)),
             if (onTap != null) ...[
               const SizedBox(width: 6),
-              const Icon(Icons.chevron_left,
-                  color: AppColors.textMuted, size: 20),
+              Icon(Icons.chevron_left,
+                  color: pal.textMuted, size: 20),
             ],
           ],
         ),
@@ -415,8 +418,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget _sectionTitle(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 8, top: 4),
         child: Text(t,
-            style: const TextStyle(
-                color: AppColors.textPrimary,
+            style: TextStyle(
+                color: pal.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.w700)),
       );
@@ -458,11 +461,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 const SizedBox(height: 24),
                 _sectionTitle('الجرود السابقة'),
                 if (_history.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(16),
                     child: Center(
                       child: Text('لم تسجّل أي جرد بعد',
-                          style: TextStyle(color: AppColors.textSecondary)),
+                          style: TextStyle(color: pal.textSecondary)),
                     ),
                   )
                 else
@@ -475,18 +478,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget _dateCard() => GlassCard(
         child: Row(
           children: [
-            const Icon(Icons.event, color: AppColors.primaryBlue),
+            Icon(Icons.event, color: pal.primaryBlue),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('تاريخ الجرد',
+                  Text('تاريخ الجرد',
                       style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 12)),
+                          color: pal.textSecondary, fontSize: 12)),
                   Text(DateHelper.formatArabic(_day),
-                      style: const TextStyle(
-                          color: AppColors.textPrimary,
+                      style: TextStyle(
+                          color: pal.textPrimary,
                           fontSize: 17,
                           fontWeight: FontWeight.w700)),
                 ],
@@ -503,19 +506,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
             _totalRow(
               label: 'جملة الدخل (حتى يوم الجرد)',
               value: c.incomeTotal,
-              color: AppColors.success,
+              color: pal.success,
               onTap: _showIncome,
             ),
             _totalRow(
               label: 'جملة المنصرف قبل يوم الجرد',
               value: c.expenseBefore,
-              color: AppColors.danger,
+              color: pal.danger,
               onTap: _showExpenseBefore,
             ),
             _totalRow(
               label: 'جملة منصرف يوم الجرد',
               value: c.expenseToday,
-              color: AppColors.danger,
+              color: pal.danger,
               onTap: _showExpenseToday,
             ),
             if (c.prevAdjustments != 0)
@@ -524,11 +527,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 value: c.prevAdjustments,
                 color: _diffColor(c.prevAdjustments),
               ),
-            const Divider(color: AppColors.divider),
+            Divider(color: pal.divider),
             _totalRow(
               label: 'الرصيد المتوقع في يوم الجرد',
               value: c.expected,
-              color: AppColors.primaryBlue,
+              color: pal.primaryBlue,
               strong: true,
             ),
           ],
@@ -541,9 +544,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('الرصيد الفعلي',
+          Text('الرصيد الفعلي',
               style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: pal.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
@@ -553,14 +556,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text('المجموع الفعلي',
-                    style: TextStyle(color: AppColors.textSecondary)),
+                    style: TextStyle(color: pal.textSecondary)),
               ),
               Text(
                 actual == null ? '—' : CurrencyFormatter.format(actual),
-                style: const TextStyle(
-                    color: AppColors.textPrimary,
+                style: TextStyle(
+                    color: pal.textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800),
               ),
@@ -590,11 +593,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget _resultCard(InventoryCalc c) {
     final actual = _actual;
     if (actual == null) {
-      return const GlassCard(
+      return GlassCard(
         child: Center(
           child: Text('أدخل رصيد الكاش أو البنك لحساب الزيادة أو العجز',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary)),
+              style: TextStyle(color: pal.textSecondary)),
         ),
       );
     }
@@ -606,8 +609,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('نتيجة الجرد',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+          Text('نتيجة الجرد',
+              style: TextStyle(color: pal.textSecondary, fontSize: 12)),
           const SizedBox(height: 4),
           Text(_diffLabel(diff),
               style: TextStyle(
@@ -641,12 +644,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
             children: [
               Expanded(
                 child: Text(label,
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 13)),
+                    style: TextStyle(
+                        color: pal.textSecondary, fontSize: 13)),
               ),
               Text(CurrencyFormatter.format(v),
                   style: TextStyle(
-                      color: c ?? AppColors.textPrimary,
+                      color: c ?? pal.textPrimary,
                       fontWeight: FontWeight.w600,
                       fontSize: 14)),
             ],
@@ -661,12 +664,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
         child: ExpansionTile(
           tilePadding: const EdgeInsets.symmetric(horizontal: 16),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          iconColor: AppColors.textSecondary,
-          collapsedIconColor: AppColors.textSecondary,
+          iconColor: pal.textSecondary,
+          collapsedIconColor: pal.textSecondary,
           title: Text(
             'جرد ${DateHelper.formatArabic(DateTime.parse(inv.inventoryDate))}',
-            style: const TextStyle(
-                color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+            style: TextStyle(
+                color: pal.textPrimary, fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
             '${_diffLabel(inv.difference)}${savedText.isEmpty ? '' : '\n$savedText'}',
@@ -688,18 +691,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text('السبب: ${inv.reason}',
-                      style: const TextStyle(
-                          color: AppColors.textPrimary, fontSize: 13)),
+                      style: TextStyle(
+                          color: pal.textPrimary, fontSize: 13)),
                 ),
               ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton.icon(
                 onPressed: () => _delete(inv),
-                icon: const Icon(Icons.delete_outline,
-                    color: AppColors.danger, size: 18),
-                label: const Text('حذف',
-                    style: TextStyle(color: AppColors.danger)),
+                icon: Icon(Icons.delete_outline,
+                    color: pal.danger, size: 18),
+                label: Text('حذف',
+                    style: TextStyle(color: pal.danger)),
               ),
             ),
           ],
