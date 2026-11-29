@@ -161,7 +161,9 @@ class ExportImportService {
         final db = await _db.database;
         await db.transaction((txn) async {
           // مسح البيانات القديمة (لتفادي التعارض)
+          await txn.delete('expense_wallet_balances');
           await txn.delete('expenses');
+          await txn.delete('wallets');
           await txn.delete('inventories');
           await txn.delete('income_entries');
           await txn.delete('income_sources');
@@ -183,6 +185,19 @@ class ExportImportService {
           }
           for (final row in (map['expenses'] as List)) {
             await txn.insert('expenses', Map<String, dynamic>.from(row));
+          }
+          // المحافظ وأرصدتها: النسخ القديمة لا تحتويها، فنعيد المحافظ الأربع الافتراضية
+          final walletRows = (map['wallets'] as List?) ?? const [];
+          if (walletRows.isEmpty) {
+            await DatabaseHelper.seedDefaultWallets(txn);
+          } else {
+            for (final row in walletRows) {
+              await txn.insert('wallets', Map<String, dynamic>.from(row));
+            }
+          }
+          for (final row in ((map['expense_wallet_balances'] as List?) ?? const [])) {
+            await txn.insert(
+                'expense_wallet_balances', Map<String, dynamic>.from(row));
           }
           // الجرد: النسخ القديمة لا تحتوي هذا المفتاح، فنتعامل معه كقائمة فارغة
           for (final row in ((map['inventories'] as List?) ?? const [])) {
