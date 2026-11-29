@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
@@ -19,6 +19,8 @@ class BackupScreen extends StatefulWidget {
 }
 
 class _BackupScreenState extends State<BackupScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final ExportImportService _svc = ExportImportService();
   bool _busy = false;
   String? _safetyPath;
@@ -37,7 +39,7 @@ class _BackupScreenState extends State<BackupScreen> {
   void _snack(String msg, {bool ok = false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(msg),
-      backgroundColor: ok ? AppColors.success : null,
+      backgroundColor: ok ? pal.success : null,
     ));
   }
 
@@ -100,9 +102,9 @@ class _BackupScreenState extends State<BackupScreen> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardElevated,
+        backgroundColor: pal.cardElevated,
         title: Text(title,
-            style: const TextStyle(color: AppColors.textPrimary)),
+            style: TextStyle(color: pal.textPrimary)),
         content: Text(
           'تاريخ النسخة: $date\n'
           'المصروفات: ${info.expenses}\n'
@@ -110,7 +112,7 @@ class _BackupScreenState extends State<BackupScreen> {
           'مصادر الدخل: ${info.incomeSources}\n'
           'التصنيفات: ${info.categories}\n\n'
           'ستُستبدل بياناتك الحالية بالكامل. سيحفظ التطبيق نسخة أمان تلقائياً قبل الاستعادة، ويمكنك التراجع منها.',
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.6),
+          style: TextStyle(color: pal.textSecondary, height: 1.6),
         ),
         actions: [
           TextButton(
@@ -204,14 +206,14 @@ class _BackupScreenState extends State<BackupScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: pal.card,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
           Icon(
             last == null ? Icons.warning_amber_rounded : Icons.check_circle_outline,
-            color: last == null ? AppColors.warning : AppColors.success,
+            color: last == null ? pal.warning : pal.success,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -219,8 +221,8 @@ class _BackupScreenState extends State<BackupScreen> {
               last == null
                   ? 'لم تأخذ نسخة احتياطية بعد'
                   : 'آخر نسخة احتياطية: ${DateHelper.formatArabic(last)}',
-              style: const TextStyle(
-                  color: AppColors.textPrimary, fontSize: 13),
+              style: TextStyle(
+                  color: pal.textPrimary, fontSize: 13),
             ),
           ),
         ],
@@ -238,24 +240,24 @@ class _BackupScreenState extends State<BackupScreen> {
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.card,
+          color: pal.card,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.primaryBlue.withOpacity(0.15)),
+          border: Border.all(color: pal.primaryBlue.withOpacity(0.15)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppColors.primaryBlue, size: 32),
+            Icon(icon, color: pal.primaryBlue, size: 32),
             const SizedBox(height: 12),
             Text(title,
-                style: const TextStyle(
-                    color: AppColors.textPrimary,
+                style: TextStyle(
+                    color: pal.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(subtitle,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 13, height: 1.5)),
+                style: TextStyle(
+                    color: pal.textSecondary, fontSize: 13, height: 1.5)),
             const SizedBox(height: 16),
             GradientButton(label: actionLabel, onPressed: onPressed),
           ],
