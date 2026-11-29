@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/income_entry.dart';
@@ -15,16 +15,17 @@ class IncomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.palette;
     final provider = context.watch<IncomeProvider>();
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('الدخل'),
-          bottom: const TabBar(
-            indicatorColor: AppColors.primaryBlue,
-            labelColor: AppColors.primaryBlue,
-            unselectedLabelColor: AppColors.textSecondary,
+          bottom: TabBar(
+            indicatorColor: pal.primaryBlue,
+            labelColor: pal.primaryBlue,
+            unselectedLabelColor: pal.textSecondary,
             tabs: [Tab(text: 'العمليات'), Tab(text: 'المصادر')],
           ),
         ),
@@ -32,7 +33,7 @@ class IncomeScreen extends StatelessWidget {
             ? const Center(child: CircularProgressIndicator())
             : Column(
                 children: [
-                  _summary(provider.periodTotal),
+                  _summary(context, provider.periodTotal),
                   Expanded(
                     child: TabBarView(
                       children: [
@@ -45,36 +46,40 @@ class IncomeScreen extends StatelessWidget {
               ),
         floatingActionButton: FloatingActionButton(
           onPressed: () => _addEntry(context),
-          backgroundColor: AppColors.primaryBlue,
+          backgroundColor: pal.primaryBlue,
           child: const Icon(Icons.add, color: Colors.white),
         ),
       ),
     );
   }
 
-  Widget _summary(double t) => Container(
-        margin: const EdgeInsets.all(16),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: AppColors.primaryGradient,
-          borderRadius: BorderRadius.circular(18)),
-        child: Column(
-          children: [
-            const Text('إجمالي دخل الشهر',
-              style: TextStyle(color: Colors.white70, fontSize: 13)),
-            const SizedBox(height: 6),
-            Text(CurrencyFormatter.format(t),
-              style: const TextStyle(color: Colors.white,
-                fontSize: 28, fontWeight: FontWeight.w800)),
-          ],
-        ),
-      );
+  Widget _summary(BuildContext context, double t) {
+    final pal = context.palette;
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: pal.primaryGradient,
+        borderRadius: BorderRadius.circular(18)),
+      child: Column(
+        children: [
+          const Text('إجمالي دخل الشهر',
+            style: TextStyle(color: Colors.white70, fontSize: 13)),
+          const SizedBox(height: 6),
+          Text(CurrencyFormatter.format(t),
+            style: const TextStyle(color: Colors.white,
+              fontSize: 28, fontWeight: FontWeight.w800)),
+        ],
+      ),
+    );
+  }
 
   Widget _entries(BuildContext context, IncomeProvider p) {
+    final pal = context.palette;
     if (p.periodEntries.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('لا توجد عمليات دخل هذا الشهر',
-          style: TextStyle(color: AppColors.textSecondary)));
+          style: TextStyle(color: pal.textSecondary)));
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -84,7 +89,7 @@ class IncomeScreen extends StatelessWidget {
         return Dismissible(
           key: Key('income-${e.id}'),
           background: Container(
-            color: AppColors.danger,
+            color: pal.danger,
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 20),
             child: const Icon(Icons.delete, color: Colors.white)),
@@ -94,13 +99,13 @@ class IncomeScreen extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               title: Text(e.sourceNameSnapshot,
-                style: const TextStyle(color: AppColors.textPrimary,
+                style: TextStyle(color: pal.textPrimary,
                   fontWeight: FontWeight.w600)),
               subtitle: Text(
                 DateHelper.formatArabic(DateTime.parse(e.date)),
-                style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                style: TextStyle(color: pal.textMuted, fontSize: 12)),
               trailing: Text(CurrencyFormatter.formatShort(e.amount),
-                style: const TextStyle(color: AppColors.success,
+                style: TextStyle(color: pal.success,
                   fontWeight: FontWeight.w700, fontSize: 15)),
             ),
           ),
@@ -110,13 +115,14 @@ class IncomeScreen extends StatelessWidget {
   }
 
   Widget _sources(BuildContext context, IncomeProvider p) {
+    final pal = context.palette;
     return Column(
       children: [
         Expanded(
           child: p.sources.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text('لم تضف أي مصدر دخل',
-                    style: TextStyle(color: AppColors.textSecondary)))
+                    style: TextStyle(color: pal.textSecondary)))
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   itemCount: p.sources.length,
@@ -128,20 +134,20 @@ class IncomeScreen extends StatelessWidget {
                         leading: Container(
                           width: 40, height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.primaryBlue.withOpacity(0.15),
+                            color: pal.primaryBlue.withOpacity(0.15),
                             borderRadius: BorderRadius.circular(10)),
                           child: Icon(_icon(s.type),
-                            color: AppColors.primaryBlue, size: 20),
+                            color: pal.primaryBlue, size: 20),
                         ),
                         title: Text(s.name,
-                          style: const TextStyle(color: AppColors.textPrimary,
+                          style: TextStyle(color: pal.textPrimary,
                             fontWeight: FontWeight.w600)),
                         subtitle: Text(
                           '${s.type}${s.payDay != null ? " · يوم ${s.payDay}" : ""}',
-                          style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                          style: TextStyle(color: pal.textMuted, fontSize: 12)),
                         trailing: IconButton(
-                          icon: const Icon(Icons.archive_outlined,
-                            color: AppColors.textMuted, size: 20),
+                          icon: Icon(Icons.archive_outlined,
+                            color: pal.textMuted, size: 20),
                           onPressed: () => p.archiveSource(s.id!)),
                       ),
                     );
@@ -166,26 +172,28 @@ class IncomeScreen extends StatelessWidget {
       };
 
   Future<bool> _confirm(BuildContext context) async {
+    final pal = context.palette;
     return await showDialog<bool>(
           context: context,
           builder: (_) => AlertDialog(
-            backgroundColor: AppColors.cardElevated,
-            title: const Text('حذف العملية',
-              style: TextStyle(color: AppColors.textPrimary)),
-            content: const Text('هل تريد حذف عملية الدخل هذه؟',
-              style: TextStyle(color: AppColors.textSecondary)),
+            backgroundColor: pal.cardElevated,
+            title: Text('حذف العملية',
+              style: TextStyle(color: pal.textPrimary)),
+            content: Text('هل تريد حذف عملية الدخل هذه؟',
+              style: TextStyle(color: pal.textSecondary)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context, false),
                 child: const Text('إلغاء')),
               TextButton(onPressed: () => Navigator.pop(context, true),
-                child: const Text('حذف',
-                  style: TextStyle(color: AppColors.danger))),
+                child: Text('حذف',
+                  style: TextStyle(color: pal.danger))),
             ],
           ),
         ) ?? false;
   }
 
   Future<void> _addSource(BuildContext context) async {
+    final pal = context.palette;
     final nameCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     final payDayCtrl = TextEditingController();
@@ -195,9 +203,9 @@ class IncomeScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('مصدر دخل جديد',
-            style: TextStyle(color: AppColors.textPrimary)),
+          backgroundColor: pal.cardElevated,
+          title: Text('مصدر دخل جديد',
+            style: TextStyle(color: pal.textPrimary)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -207,7 +215,7 @@ class IncomeScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: type,
-                  dropdownColor: AppColors.cardElevated,
+                  dropdownColor: pal.cardElevated,
                   items: AppConstants.incomeTypes.map((t) =>
                     DropdownMenuItem(value: t, child: Text(t))).toList(),
                   onChanged: (v) => setS(() => type = v!),
@@ -246,6 +254,7 @@ class IncomeScreen extends StatelessWidget {
   }
 
   Future<void> _addEntry(BuildContext context) async {
+    final pal = context.palette;
     final p = context.read<IncomeProvider>();
     if (p.sources.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -261,15 +270,15 @@ class IncomeScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('تسجيل دخل',
-            style: TextStyle(color: AppColors.textPrimary)),
+          backgroundColor: pal.cardElevated,
+          title: Text('تسجيل دخل',
+            style: TextStyle(color: pal.textPrimary)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<IncomeSource>(
                 value: sel,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: pal.cardElevated,
                 items: p.sources.map((s) =>
                   DropdownMenuItem(value: s, child: Text(s.name))).toList(),
                 onChanged: (v) => setS(() {
@@ -295,7 +304,7 @@ class IncomeScreen extends StatelessWidget {
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.calendar_today)),
                   child: Text(DateHelper.formatArabic(date),
-                    style: const TextStyle(color: AppColors.textPrimary))),
+                    style: TextStyle(color: pal.textPrimary))),
               ),
             ],
           ),
