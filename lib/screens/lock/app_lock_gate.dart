@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/constants/app_constants.dart';
 import '../../providers/app_state.dart';
 import '../../services/app_lock_service.dart';
@@ -116,8 +116,9 @@ class _LockScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: pal.background,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -128,26 +129,26 @@ class _LockScreen extends StatelessWidget {
                 Container(
                   width: 96,
                   height: 96,
-                  decoration: const BoxDecoration(
-                    gradient: AppColors.primaryGradient,
+                  decoration: BoxDecoration(
+                    gradient: pal.primaryGradient,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.lock_outline,
                       color: Colors.white, size: 44),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   AppConstants.appName,
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: pal.textPrimary,
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'التطبيق مقفل',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                  style: TextStyle(color: pal.textSecondary, fontSize: 14),
                 ),
                 const SizedBox(height: 32),
                 GradientButton(
