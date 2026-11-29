@@ -4,6 +4,7 @@ import '../core/utils/date_helper.dart';
 import '../models/expense.dart';
 import '../services/category_service.dart';
 import '../services/expense_service.dart';
+import '../services/wallet_service.dart';
 
 class ExpenseProvider extends ChangeNotifier {
   final _service = ExpenseService();
@@ -54,10 +55,16 @@ class ExpenseProvider extends ChangeNotifier {
     required DateTime date,
     String? note,
     String? memberName,
+    double? cashWithdrawn,
+    Map<int, double>? walletBalances,
   }) async {
-    await _service.addExpense(
+    final id = await _service.addExpense(
       categoryId: categoryId, categoryName: categoryName,
-      amount: amount, date: date, note: note, memberName: memberName);
+      amount: amount, date: date, note: note, memberName: memberName,
+      cashWithdrawn: cashWithdrawn);
+    if (walletBalances != null && walletBalances.isNotEmpty) {
+      await WalletService().saveBalances(id, walletBalances);
+    }
     await load(_payDay);
     return _capStatuses[categoryId];
   }
@@ -67,8 +74,12 @@ class ExpenseProvider extends ChangeNotifier {
     await load(_payDay);
   }
 
-  Future<void> updateExpense(Expense e) async {
+  Future<void> updateExpense(Expense e,
+      {Map<int, double>? walletBalances}) async {
     await _service.updateExpense(e);
+    if (walletBalances != null && e.id != null) {
+      await WalletService().saveBalances(e.id!, walletBalances);
+    }
     await load(_payDay);
   }
 }
