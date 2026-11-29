@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
@@ -21,6 +21,9 @@ class RecorderHomeScreen extends StatefulWidget {
 
 class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
   bool _initialLoad = true;
+
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
 
   @override
   void initState() {
@@ -64,7 +67,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
         title: const Text('مسجّل المصروفات'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.share, color: AppColors.primaryBlue),
+            icon: Icon(Icons.share, color: pal.primaryBlue),
             onPressed: _exportMyExpenses,
             tooltip: 'إرسال مصروفاتي للمدير',
           ),
@@ -74,7 +77,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadAll,
-              color: AppColors.primaryBlue,
+              color: pal.primaryBlue,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
@@ -87,15 +90,15 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [AppColors.cardElevated, AppColors.card],
+                          colors: [pal.cardElevated, pal.card],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: AppColors.primaryPink.withOpacity(0.3)),
+                        border: Border.all(color: pal.primaryPink.withOpacity(0.3)),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primaryPink.withOpacity(0.1),
+                            color: pal.primaryPink.withOpacity(0.1),
                             blurRadius: 20,
                             spreadRadius: 2,
                           ),
@@ -103,13 +106,13 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                       child: Column(
                         children: [
-                          const Text('إجمالي مصروفات اليوم',
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                          Text('إجمالي مصروفات اليوم',
+                            style: TextStyle(color: pal.textSecondary, fontSize: 14)),
                           const SizedBox(height: 8),
                           Text(
                             CurrencyFormatter.formatShort(todayTotal),
-                            style: const TextStyle(
-                              color: AppColors.primaryPink,
+                            style: TextStyle(
+                              color: pal.primaryPink,
                               fontSize: 32,
                               fontWeight: FontWeight.w800,
                             ),
@@ -118,16 +121,16 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    const Text('مصروفات اليوم',
-                      style: TextStyle(color: AppColors.textPrimary,
+                    Text('مصروفات اليوم',
+                      style: TextStyle(color: pal.textPrimary,
                         fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 10),
                     if (todayExpenses.isEmpty)
-                      const Center(
+                      Center(
                         child: Padding(
                           padding: EdgeInsets.all(32),
                           child: Text('لم تسجل أي مصروف اليوم',
-                            style: TextStyle(color: AppColors.textSecondary)),
+                            style: TextStyle(color: pal.textSecondary)),
                         ),
                       )
                     else
@@ -139,7 +142,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showQuickAdd(context),
-        backgroundColor: AppColors.primaryPink,
+        backgroundColor: pal.primaryPink,
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text('مصروف جديد',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
@@ -152,18 +155,18 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: pal.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: pal.isLight ? pal.divider : Colors.white.withOpacity(0.05)),
       ),
       child: Row(
         children: [
           Container(
             width: 42, height: 42,
             decoration: BoxDecoration(
-              color: AppColors.primaryPink.withOpacity(0.15),
+              color: pal.primaryPink.withOpacity(0.15),
               borderRadius: BorderRadius.circular(12)),
-            child: const Icon(Icons.receipt_long, color: AppColors.primaryPink, size: 20),
+            child: Icon(Icons.receipt_long, color: pal.primaryPink, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -171,15 +174,15 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(e.categoryNameSnapshot,
-                  style: const TextStyle(color: AppColors.textPrimary,
+                  style: TextStyle(color: pal.textPrimary,
                     fontSize: 14, fontWeight: FontWeight.w600)),
                 if (e.note != null && e.note!.isNotEmpty)
-                  Text(e.note!, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                  Text(e.note!, style: TextStyle(color: pal.textMuted, fontSize: 11)),
               ],
             ),
           ),
           Text(CurrencyFormatter.formatShort(e.amount),
-            style: const TextStyle(color: AppColors.primaryPink,
+            style: TextStyle(color: pal.primaryPink,
               fontSize: 14, fontWeight: FontWeight.w700)),
         ],
       ),
@@ -196,7 +199,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: pal.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (modalCtx) => StatefulBuilder(
@@ -208,8 +211,8 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('إضافة مصروف',
-                style: TextStyle(color: AppColors.textPrimary,
+              Text('إضافة مصروف',
+                style: TextStyle(color: pal.textPrimary,
                   fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
               TextField(
@@ -222,7 +225,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: selectedCatId,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: pal.cardElevated,
                 items: cats.map((c) => DropdownMenuItem(
                   value: c.id, child: Text(c.name))).toList(),
                 onChanged: (v) => setModal(() => selectedCatId = v),
