@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
 import '../../services/notification_service.dart';
@@ -14,6 +14,8 @@ class RemindersScreen extends StatefulWidget {
 }
 
 class _RemindersScreenState extends State<RemindersScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final NotificationService _svc = NotificationService.instance;
 
   void _snack(String msg) {
@@ -50,9 +52,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('تذكير شهري جديد',
-              style: TextStyle(color: AppColors.textPrimary)),
+          backgroundColor: pal.cardElevated,
+          title: Text('تذكير شهري جديد',
+              style: TextStyle(color: pal.textPrimary)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -64,7 +66,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: day,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: pal.cardElevated,
                 decoration:
                     const InputDecoration(labelText: 'يوم التذكير من كل شهر'),
                 items: [
@@ -134,17 +136,17 @@ class _RemindersScreenState extends State<RemindersScreen> {
               onChanged: _toggleBackup,
             ),
             const SizedBox(height: 12),
-            const Text('تذكيرات الفواتير والأقساط',
+            Text('تذكيرات الفواتير والأقساط',
                 style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: pal.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             if (items.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text('لا توجد تذكيرات بعد',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                    style: TextStyle(color: pal.textMuted, fontSize: 13)),
               ),
             for (final item in items) _reminderTile(item),
             const SizedBox(height: 8),
@@ -160,10 +162,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
               onPressed: _test,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'ملاحظة: على بعض الهواتف (مثل شاومي وأوبو وفيفو) قد تتأخر الإشعارات أو لا تصل. فعّل «التشغيل التلقائي» وأزل قيود البطارية عن التطبيق من إعدادات الهاتف.',
               style: TextStyle(
-                  color: AppColors.textSecondary, fontSize: 12, height: 1.6),
+                  color: pal.textSecondary, fontSize: 12, height: 1.6),
             ),
           ],
         ),
@@ -182,19 +184,19 @@ class _RemindersScreenState extends State<RemindersScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       decoration: BoxDecoration(
-          color: AppColors.card, borderRadius: BorderRadius.circular(14)),
+          color: pal.card, borderRadius: BorderRadius.circular(14)),
       child: SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        activeColor: AppColors.primaryBlue,
-        secondary: Icon(icon, color: AppColors.primaryBlue, size: 22),
+        activeColor: pal.primaryBlue,
+        secondary: Icon(icon, color: pal.primaryBlue, size: 22),
         title: Text(title,
-            style: const TextStyle(
-                color: AppColors.textPrimary,
+            style: TextStyle(
+                color: pal.textPrimary,
                 fontWeight: FontWeight.w600,
                 fontSize: 14)),
         subtitle: Text(subtitle,
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 12)),
+            style: TextStyle(
+                color: pal.textSecondary, fontSize: 12)),
         value: value,
         onChanged: onChanged,
       ),
@@ -205,20 +207,20 @@ class _RemindersScreenState extends State<RemindersScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-          color: AppColors.card, borderRadius: BorderRadius.circular(14)),
+          color: pal.card, borderRadius: BorderRadius.circular(14)),
       child: ListTile(
-        leading: const Icon(Icons.receipt_long_outlined,
-            color: AppColors.primaryBlue, size: 22),
+        leading: Icon(Icons.receipt_long_outlined,
+            color: pal.primaryBlue, size: 22),
         title: Text(item.title,
-            style: const TextStyle(
-                color: AppColors.textPrimary,
+            style: TextStyle(
+                color: pal.textPrimary,
                 fontWeight: FontWeight.w600,
                 fontSize: 14)),
         subtitle: Text('كل شهر يوم ${item.day} الساعة 9 صباحاً',
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 12)),
+            style: TextStyle(
+                color: pal.textSecondary, fontSize: 12)),
         trailing: IconButton(
-          icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+          icon: Icon(Icons.delete_outline, color: pal.danger),
           onPressed: () => _remove(item),
         ),
       ),
