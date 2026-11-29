@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'core/constants/app_constants.dart';
+import 'core/theme/app_palette.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/app_state.dart';
 import 'screens/home/home_screen.dart';
@@ -16,10 +18,12 @@ class MizaniyatiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = context.select<AppState, bool>((s) => s.isLightTheme);
+    final palette = isLight ? AppPalette.light : AppPalette.dark;
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: isLight ? AppTheme.lightTheme : AppTheme.darkTheme,
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
       localizationsDelegates: const [
@@ -27,9 +31,12 @@ class MizaniyatiApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AppLockGate(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.systemOverlay,
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: AppLockGate(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       home: const _RootRouter(),
     );
