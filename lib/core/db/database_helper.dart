@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -31,6 +31,54 @@ class DatabaseHelper {
     if (oldVersion < 2) {
       await _createInventoriesTable(db);
     }
+    if (oldVersion < 3) {
+      // النقدية والمحافظ: عمود جديد + جدولان، دون المساس بالبيانات الحالية
+      await db.execute('ALTER TABLE expenses ADD COLUMN cash_withdrawn REAL');
+      await _createWalletTables(db);
+    }
+  }
+
+  // أسماء المحافظ الأربع الافتراضية (يمكن تعديلها من شاشة «النقدية والمحافظ»)
+  static const List<String> defaultWalletNames = [
+    'محفظتي', 'المحفظة ٢', 'المحفظة ٣', 'المحفظة ٤',
+  ];
+
+  static Future<void> seedDefaultWallets(DatabaseExecutor db) async {
+    for (int i = 0; i < defaultWalletNames.length; i++) {
+      await db.insert('wallets', {
+        'name': defaultWalletNames[i],
+        'sort_order': i,
+      });
+    }
+  }
+
+  Future<void> _createWalletTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS wallets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS expense_wallet_balances (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        expense_id INTEGER NOT NULL,
+        wallet_id INTEGER NOT NULL,
+        balance REAL NOT NULL,
+        UNIQUE (expense_id, wallet_id),
+        FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE,
+        FOREIGN KEY (wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ewb_expense ON expense_wallet_balances(expense_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_ewb_wallet ON expense_wallet_balances(wallet_id)');
+    final count = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM wallets')) ??
+        0;
+    if (count == 0) await seedDefaultWallets(db);
   }
 
   Future<void> _createInventoriesTable(Database db) async {
@@ -120,6 +168,7 @@ class DatabaseHelper {
         member_name TEXT,
         created_at TEXT NOT NULL,
         modified_at TEXT,
+        cash_withdrawn REAL,
         FOREIGN KEY (category_id) REFERENCES expense_categories(id) ON DELETE SET NULL
       )
     ''');
@@ -138,6 +187,7 @@ class DatabaseHelper {
     ''');
 
     await _createInventoriesTable(db);
+    await _createWalletTables(db);
 
     final now = DateTime.now().toIso8601String();
     for (int i = 0; i < AppConstants.defaultCategories.length; i++) {
@@ -334,6 +384,8 @@ class DatabaseHelper {
       'expense_categories': await db.query('expense_categories'),
       'expenses': await db.query('expenses'),
       'inventories': await db.query('inventories'),
+      'wallets': await db.query('wallets'),
+      'expense_wallet_balances': await db.query('expense_wallet_balances'),
       'backup_date': DateTime.now().toIso8601String(),
     };
   }
