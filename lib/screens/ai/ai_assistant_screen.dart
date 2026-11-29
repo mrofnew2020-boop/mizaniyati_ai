@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
 import '../../providers/category_provider.dart';
@@ -17,6 +17,8 @@ class AiAssistantScreen extends StatefulWidget {
 }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final _svc = AiBridgeService();
   List<AiAppInfo> _apps = [];
   bool _detecting = true;
@@ -58,8 +60,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     await _svc.copyReportToClipboard(report);
     if (mounted) {
       setState(() => _building = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        backgroundColor: AppColors.success,
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: pal.success,
         content: Text('تم نسخ التقرير ✓ — الصقه في أي تطبيق AI')));
     }
   }
@@ -75,7 +77,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(gradient: AppColors.primaryGradient,
+              decoration: BoxDecoration(gradient: pal.primaryGradient,
                 borderRadius: BorderRadius.circular(20)),
               child: Row(
                 children: [
@@ -98,20 +100,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text('الخطوة 1: أنشئ التقرير',
-              style: TextStyle(color: AppColors.textPrimary,
+            Text('الخطوة 1: أنشئ التقرير',
+              style: TextStyle(color: pal.textPrimary,
                 fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: AppColors.card,
+              decoration: BoxDecoration(color: pal.card,
                 borderRadius: BorderRadius.circular(16)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'سيتم إنشاء ملخص مالي ونسخه للحافظة. لن يُرسل أي شيء تلقائياً.',
-                    style: TextStyle(color: AppColors.textSecondary,
+                    style: TextStyle(color: pal.textSecondary,
                       fontSize: 13, height: 1.5)),
                   const SizedBox(height: 14),
                   GradientButton(
@@ -122,8 +124,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text('الخطوة 2: افتح تطبيق AI',
-              style: TextStyle(color: AppColors.textPrimary,
+            Text('الخطوة 2: افتح تطبيق AI',
+              style: TextStyle(color: pal.textPrimary,
                 fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             if (_detecting)
@@ -135,17 +137,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   leading: Container(
                     width: 40, height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.primaryPink.withOpacity(0.15),
+                      color: pal.primaryPink.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.chat_bubble_outline,
-                      color: AppColors.primaryPink, size: 20)),
+                    child: Icon(Icons.chat_bubble_outline,
+                      color: pal.primaryPink, size: 20)),
                   title: Text(app.name,
-                    style: const TextStyle(color: AppColors.textPrimary,
+                    style: TextStyle(color: pal.textPrimary,
                       fontWeight: FontWeight.w600)),
-                  subtitle: const Text('اضغط لفتح التطبيق',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                  trailing: const Icon(Icons.open_in_new,
-                    color: AppColors.primaryBlue, size: 18),
+                  subtitle: Text('اضغط لفتح التطبيق',
+                    style: TextStyle(color: pal.textMuted, fontSize: 12)),
+                  trailing: Icon(Icons.open_in_new,
+                    color: pal.primaryBlue, size: 18),
                   onTap: () => _svc.openApp(app.package),
                 ),
               )),
