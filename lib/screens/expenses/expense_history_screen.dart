@@ -4,9 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
-import '../../models/expense.dart';
-import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
+import '../shared/widgets/expense_entry_sheet.dart';
 
 class ExpenseHistoryScreen extends StatelessWidget {
   const ExpenseHistoryScreen({super.key});
@@ -30,6 +29,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
               itemCount: expenses.length,
               itemBuilder: (context, index) {
                 final expense = expenses[index];
+                final cash = expense.cashWithdrawn;
                 return Dismissible(
                   key: Key('exp_${expense.id}'),
                   direction: DismissDirection.endToStart,
@@ -49,7 +49,8 @@ class ExpenseHistoryScreen extends StatelessWidget {
                   child: Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
-                      onTap: () => _showEditDialog(context, expense, expProvider),
+                      onTap: () =>
+                          ExpenseEntrySheet.show(context, existing: expense),
                       leading: Container(
                         width: 44, height: 44,
                         decoration: BoxDecoration(
@@ -75,6 +76,12 @@ class ExpenseHistoryScreen extends StatelessWidget {
                             style: TextStyle(
                                 color: pal.textMuted, fontSize: 12),
                           ),
+                          if (cash != null && cash > 0)
+                            Text(
+                              'مسحوب من النقدية: ${CurrencyFormatter.format(cash)}',
+                              style: TextStyle(
+                                  color: pal.warning, fontSize: 12),
+                            ),
                         ],
                       ),
                       trailing: Text(
@@ -110,114 +117,6 @@ class ExpenseHistoryScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(context, true),
               child: Text('حذف', style: TextStyle(color: pal.danger))),
         ],
-      ),
-    );
-  }
-
-  Future<void> _showEditDialog(
-      BuildContext context, Expense expense, ExpenseProvider provider) async {
-    final pal = context.palette;
-    final cats = context.read<CategoryProvider>().categories;
-    int? selectedCatId = expense.categoryId ?? (cats.isNotEmpty ? cats.first.id : null);
-    final amountCtrl =
-        TextEditingController(text: expense.amount.toStringAsFixed(0));
-    final noteCtrl = TextEditingController(text: expense.note ?? ''); // تعبئة الملاحظة الحالية
-    DateTime date = DateTime.parse(expense.date);
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: pal.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (modalCtx) => StatefulBuilder(
-        builder: (modalCtx, setModal) => Padding(
-          padding: EdgeInsets.only(
-            left: 20, right: 20, top: 20,
-            bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('تعديل المصروف',
-                  style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                value: selectedCatId,
-                dropdownColor: pal.cardElevated,
-                items: cats.map((c) => DropdownMenuItem(
-                  value: c.id, child: Text(c.name))).toList(),
-                onChanged: (v) => setModal(() => selectedCatId = v),
-                decoration: const InputDecoration(
-                    hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
-              ),
-              const SizedBox(height: 12),
-              // خانة الملاحظات
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(
-                    hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: modalCtx,
-                    initialDate: date,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100),
-                  );
-                  if (picked != null) setModal(() => date = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.calendar_today)),
-                  child: Text(DateHelper.formatArabic(date),
-                      style: TextStyle(color: pal.textPrimary)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final amount = double.tryParse(amountCtrl.text.trim());
-                    if (amount == null || amount <= 0) return;
-                    final cat = cats.firstWhere((c) => c.id == selectedCatId);
-                    
-                    final updatedExpense = Expense(
-                      id: expense.id,
-                      categoryId: cat.id,
-                      categoryNameSnapshot: cat.name,
-                      amount: amount,
-                      date: DateHelper.toDbDate(date),
-                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(), // تحديث الملاحظة
-                      uuid: expense.uuid,
-                      memberName: expense.memberName,
-                      createdAt: expense.createdAt,
-                    );
-
-                    await provider.updateExpense(updatedExpense);
-                    if (modalCtx.mounted) Navigator.pop(modalCtx);
-                  },
-                  child: const Text('حفظ التعديلات'),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
