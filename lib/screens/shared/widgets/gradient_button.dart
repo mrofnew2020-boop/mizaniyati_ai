@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_palette.dart';
 
 class GradientButton extends StatelessWidget {
   final String label;
@@ -14,14 +14,15 @@ class GradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Container(
       width: double.infinity,
       height: 54,
       decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
+        gradient: p.primaryGradient,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
-          BoxShadow(color: AppColors.primaryPink.withOpacity(0.25),
+          BoxShadow(color: p.primaryPink.withOpacity(0.25),
             blurRadius: 18, offset: const Offset(0, 6)),
         ],
       ),
