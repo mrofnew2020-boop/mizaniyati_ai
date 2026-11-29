@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/glass.dart';
 import '../../core/db/database_helper.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -32,6 +32,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _initialLoad = true;
   double? _dailyBudget;
   int _daysRemaining = 0;
+
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get p => context.palette;
 
   @override
   void initState() {
@@ -101,13 +104,13 @@ class _HomeScreenState extends State<HomeScreen> {
               CircleAvatar(
                 radius: 16,
                 backgroundImage: FileImage(File(imagePath)),
-                backgroundColor: AppColors.cardElevated,
+                backgroundColor: p.cardElevated,
               )
             else
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 16,
-                backgroundColor: AppColors.cardElevated,
-                child: Icon(Icons.person, size: 18, color: AppColors.textSecondary),
+                backgroundColor: p.cardElevated,
+                child: Icon(Icons.person, size: 18, color: p.textSecondary),
               ),
             const SizedBox(width: 10),
             const Text('ميزانيتي AI'),
@@ -124,8 +127,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     right: -4, top: -4,
                     child: Container(
                       padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryPink, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: p.primaryPink, shape: BoxShape.circle),
                       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                       child: Text('${_alerts.length}',
                         textAlign: TextAlign.center,
@@ -153,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadAll,
-              color: AppColors.primaryBlue,
+              color: p.primaryBlue,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
@@ -174,10 +177,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Row(
                               children: [
                                 _miniStat(label: 'الدخل', value: income,
-                                  color: AppColors.success, icon: Icons.arrow_downward),
+                                  color: p.success, icon: Icons.arrow_downward),
                                 const SizedBox(width: 10),
                                 _miniStat(label: 'المصروف', value: expense.periodTotal,
-                                  color: AppColors.primaryPink, icon: Icons.arrow_upward),
+                                  color: p.primaryPink, icon: Icons.arrow_upward),
                               ],
                             ),
                           ),
@@ -187,30 +190,30 @@ class _HomeScreenState extends State<HomeScreen> {
                               padding: const EdgeInsets.symmetric(horizontal: 16),
                               child: GlassCard(
                                 radius: 16,
-                                tint: AppColors.primaryBlue,
-                                borderColor: AppColors.primaryBlue.withOpacity(0.3),
+                                tint: p.primaryBlue,
+                                borderColor: p.primaryBlue.withOpacity(0.3),
                                 padding: const EdgeInsets.all(14),
                                 child: Row(
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
-                                        color: AppColors.primaryBlue.withOpacity(0.15),
+                                        color: p.primaryBlue.withOpacity(0.15),
                                         shape: BoxShape.circle,
                                       ),
-                                      child: const Icon(Icons.calendar_today, color: AppColors.primaryBlue, size: 18),
+                                      child: Icon(Icons.calendar_today, color: p.primaryBlue, size: 18),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text('الميزانية اليومية الآمنة', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                                          Text('الميزانية اليومية الآمنة', style: TextStyle(color: p.textSecondary, fontSize: 11)),
                                           const SizedBox(height: 2),
                                           Text(
                                             _dailyBudget! < 0 ? 'عجز' : '${CurrencyFormatter.formatShort(_dailyBudget!)} / يوم',
                                             style: TextStyle(
-                                              color: _dailyBudget! < 0 ? AppColors.danger : AppColors.primaryBlue,
+                                              color: _dailyBudget! < 0 ? p.danger : p.primaryBlue,
                                               fontSize: 16,
                                               fontWeight: FontWeight.w800,
                                             ),
@@ -221,9 +224,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.end,
                                       children: [
-                                        Text('متبقي $_daysRemaining يوماً', style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                                        Text('متبقي $_daysRemaining يوماً', style: TextStyle(color: p.textMuted, fontSize: 10)),
                                         const SizedBox(height: 2),
-                                        const Text('من أصل 30', style: TextStyle(color: AppColors.textMuted, fontSize: 9)),
+                                        Text('من أصل 30', style: TextStyle(color: p.textMuted, fontSize: 9)),
                                       ],
                                     ),
                                   ],
@@ -236,14 +239,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     if (_alerts.isNotEmpty) ...[
                       const SizedBox(height: 24),
-                      const Text('التنبيهات', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+                      Text('التنبيهات', style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
                       ..._alerts.take(3).map(_alertCard),
                     ],
                     const SizedBox(height: 24),
                     Row(
                       children: [
-                        const Text('آخر المصروفات', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+                        Text('آخر المصروفات', style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                         const Spacer(),
                         if (isManager)
                           TextButton(
@@ -276,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Icon(icon, size: 16, color: color),
                 const SizedBox(width: 4),
-                Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                Text(label, style: TextStyle(color: p.textSecondary, fontSize: 12)),
               ],
             ),
             const SizedBox(height: 6),
@@ -289,9 +292,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _alertCard(AlertItem alert) {
     final color = switch (alert.severity) {
-      AlertSeverity.danger => AppColors.danger,
-      AlertSeverity.warning => AppColors.warning,
-      AlertSeverity.info => AppColors.primaryBlue,
+      AlertSeverity.danger => p.danger,
+      AlertSeverity.warning => p.warning,
+      AlertSeverity.info => p.primaryBlue,
     };
     final icon = switch (alert.severity) {
       AlertSeverity.danger => Icons.error_outline,
@@ -315,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(alert.title, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13)),
                 const SizedBox(height: 2),
-                Text(alert.message, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, height: 1.4)),
+                Text(alert.message, style: TextStyle(color: p.textSecondary, fontSize: 12, height: 1.4)),
               ],
             ),
           ),
@@ -334,26 +337,26 @@ class _HomeScreenState extends State<HomeScreen> {
           Container(
             width: 42, height: 42,
             decoration: BoxDecoration(
-              color: AppColors.primaryBlue.withOpacity(0.15),
+              color: p.primaryBlue.withOpacity(0.15),
               borderRadius: BorderRadius.circular(12)),
-            child: const Icon(Icons.receipt_long, color: AppColors.primaryBlue, size: 20),
+            child: Icon(Icons.receipt_long, color: p.primaryBlue, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.categoryNameSnapshot, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(e.categoryNameSnapshot, style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
                 if (e.note != null && e.note!.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(e.note!, style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11, fontStyle: FontStyle.italic)),
+                  Text(e.note!, style: TextStyle(color: p.primaryBlue, fontSize: 11, fontStyle: FontStyle.italic)),
                 ],
                 const SizedBox(height: 2),
-                Text(DateHelper.formatArabic(DateTime.parse(e.date)), style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                Text(DateHelper.formatArabic(DateTime.parse(e.date)), style: TextStyle(color: p.textMuted, fontSize: 11)),
               ],
             ),
           ),
-          Text(CurrencyFormatter.formatShort(e.amount), style: const TextStyle(color: AppColors.primaryPink, fontSize: 14, fontWeight: FontWeight.w700)),
+          Text(CurrencyFormatter.formatShort(e.amount), style: TextStyle(color: p.primaryPink, fontSize: 14, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -365,9 +368,9 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const Icon(Icons.inbox_outlined, color: AppColors.textMuted, size: 42),
+            Icon(Icons.inbox_outlined, color: p.textMuted, size: 42),
             const SizedBox(height: 8),
-            Text(msg, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            Text(msg, style: TextStyle(color: p.textSecondary, fontSize: 13)),
           ],
         ),
       );
@@ -375,7 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showAlertsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.card,
+      backgroundColor: p.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => Padding(
         padding: const EdgeInsets.all(20),
@@ -383,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('كل التنبيهات', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
+            Text('كل التنبيهات', style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
             ..._alerts.map(_alertCard),
           ],
@@ -402,7 +405,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: p.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (modalCtx) => StatefulBuilder(
         builder: (modalCtx, setModal) => Padding(
@@ -411,7 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('إضافة مصروف سريع', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
+              Text('إضافة مصروف سريع', style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
               TextField(
                 controller: amountCtrl,
@@ -422,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: selectedCatId,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: p.cardElevated,
                 items: cats.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
                 onChanged: (v) => setModal(() => selectedCatId = v),
                 decoration: const InputDecoration(hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
@@ -454,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     await _loadAll();
                     if (status != null && status.exceeded && mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: AppColors.warning,
+                        backgroundColor: p.warning,
                         content: Text('تنبيه: تجاوزت سقف ${cat.name} — الفائض ${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
                     }
                   },
