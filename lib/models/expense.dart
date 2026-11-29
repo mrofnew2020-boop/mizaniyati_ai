@@ -9,6 +9,7 @@ class Expense {
   final String? memberName;
   final String createdAt;
   final String? modifiedAt;
+  final double? cashWithdrawn; // المسحوب من النقدية في هذه العملية (اختياري)
 
   const Expense({
     this.id,
@@ -21,6 +22,7 @@ class Expense {
     this.memberName,
     required this.createdAt,
     this.modifiedAt,
+    this.cashWithdrawn,
   });
 
   Map<String, dynamic> toMap() {
@@ -34,6 +36,7 @@ class Expense {
       'member_name': memberName,
       'created_at': createdAt,
       'modified_at': modifiedAt,
+      'cash_withdrawn': cashWithdrawn,
     };
     if (id != null) m['id'] = id;
     return m;
@@ -50,6 +53,7 @@ class Expense {
         memberName: map['member_name'] as String?,
         createdAt: map['created_at'] as String,
         modifiedAt: map['modified_at'] as String?,
+        cashWithdrawn: (map['cash_withdrawn'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toExportJson() => {
