@@ -13,6 +13,7 @@ class ExpenseService {
     required DateTime date,
     String? note,
     String? memberName,
+    double? cashWithdrawn,
   }) async {
     final db = await _db.database;
     final now = DateTime.now().toIso8601String();
@@ -26,6 +27,7 @@ class ExpenseService {
       'member_name': memberName,
       'created_at': now,
       'modified_at': null,
+      'cash_withdrawn': cashWithdrawn,
     });
   }
 
