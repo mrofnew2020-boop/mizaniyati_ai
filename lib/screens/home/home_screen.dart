@@ -18,6 +18,7 @@ import '../analysis/analysis_screen.dart';
 import '../expenses/expense_history_screen.dart';
 import '../income/income_screen.dart';
 import '../shared/widgets/app_drawer.dart';
+import '../shared/widgets/expense_entry_sheet.dart';
 import '../shared/widgets/glass_bottom_nav.dart';
 import 'widgets/balance_ring.dart';
 
@@ -396,78 +397,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showQuickAdd(BuildContext context) async {
-    final cats = context.read<CategoryProvider>().categories;
-    if (cats.isEmpty) return;
-    int? selectedCatId = cats.first.id;
-    final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: p.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (modalCtx) => StatefulBuilder(
-        builder: (modalCtx, setModal) => Padding(
-          padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('إضافة مصروف سريع', style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                decoration: const InputDecoration(hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                value: selectedCatId,
-                dropdownColor: p.cardElevated,
-                items: cats.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
-                onChanged: (v) => setModal(() => selectedCatId = v),
-                decoration: const InputDecoration(hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final amount = double.tryParse(amountCtrl.text.trim());
-                    if (amount == null || amount <= 0) return;
-                    final cat = cats.firstWhere((c) => c.id == selectedCatId);
-                    
-                    final status = await context.read<ExpenseProvider>().addExpense(
-                      categoryId: cat.id!, 
-                      categoryName: cat.name,
-                      amount: amount, 
-                      date: DateTime.now(),
-                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
-                      memberName: context.read<AppState>().userName);
-                      
-                    if (!modalCtx.mounted) return;
-                    Navigator.pop(modalCtx);
-                    await _loadAll();
-                    if (status != null && status.exceeded && mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: p.warning,
-                        content: Text('تنبيه: تجاوزت سقف ${cat.name} — الفائض ${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
-                    }
-                  },
-                  child: const Text('حفظ'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final result = await ExpenseEntrySheet.show(context);
+    if (result == null || !mounted) return;
+    await _loadAll();
+    final status = result.status;
+    if (status != null && status.exceeded && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: p.warning,
+        content: Text('تنبيه: تجاوزت سقف ${result.categoryName} — الفائض ${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
+    }
   }
 }
