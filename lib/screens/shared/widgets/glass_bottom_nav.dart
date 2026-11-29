@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/glass.dart';
 
 class GlassBottomNav extends StatelessWidget {
@@ -17,6 +17,7 @@ class GlassBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return ClipRRect(
@@ -31,13 +32,13 @@ class GlassBottomNav extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.white.withOpacity(0.14),
-                Colors.white.withOpacity(0.05),
+                p.glassBase.withOpacity(p.navFillTop),
+                p.glassBase.withOpacity(p.navFillBottom),
               ],
             ),
             border: Border(
               top: BorderSide(
-                color: Colors.white.withOpacity(0.28),
+                color: p.navBorder,
                 width: 1,
               ),
             ),
@@ -45,20 +46,20 @@ class GlassBottomNav extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _navItem(Icons.home_outlined, 'الرئيسية', 0),
-              _navItem(Icons.trending_up, 'الدخل', 1),
+              _navItem(p, Icons.home_outlined, 'الرئيسية', 0),
+              _navItem(p, Icons.trending_up, 'الدخل', 1),
               GestureDetector(
                 onTap: onAddTap,
                 child: Container(
                   width: 55,
                   height: 55,
                   decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
+                    gradient: p.primaryGradient,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white.withOpacity(0.35)),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primaryPink.withOpacity(0.45),
+                        color: p.primaryPink.withOpacity(p.isLight ? 0.30 : 0.45),
                         blurRadius: 18,
                         offset: const Offset(0, 6),
                       ),
@@ -67,8 +68,8 @@ class GlassBottomNav extends StatelessWidget {
                   child: const Icon(Icons.add, color: Colors.white, size: 28),
                 ),
               ),
-              _navItem(Icons.receipt_long_outlined, 'المصروفات', 2),
-              _navItem(Icons.analytics_outlined, 'التحليل', 3),
+              _navItem(p, Icons.receipt_long_outlined, 'المصروفات', 2),
+              _navItem(p, Icons.analytics_outlined, 'التحليل', 3),
             ],
           ),
         ),
@@ -76,9 +77,9 @@ class GlassBottomNav extends StatelessWidget {
     );
   }
 
-  Widget _navItem(IconData icon, String label, int index) {
+  Widget _navItem(AppPalette p, IconData icon, String label, int index) {
     final isSelected = currentIndex == index;
-    final color = isSelected ? AppColors.primaryBlue : AppColors.textSecondary;
+    final color = isSelected ? p.primaryBlue : p.textSecondary;
     return GestureDetector(
       onTap: () => onTap(index),
       behavior: HitTestBehavior.opaque,
