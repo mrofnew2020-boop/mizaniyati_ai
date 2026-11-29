@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/db/database_helper.dart';
+import 'core/theme/app_palette.dart';
 import 'providers/app_state.dart';
 import 'providers/category_provider.dart';
 import 'providers/expense_provider.dart';
@@ -16,15 +17,12 @@ import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF0A0E1A),
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+  final prefs = await SharedPreferences.getInstance();
+  final isLight = prefs.getString('theme_mode') == 'light';
+  SystemChrome.setSystemUIOverlayStyle(
+      (isLight ? AppPalette.light : AppPalette.dark).systemOverlay);
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await DatabaseHelper.instance.database;
-  final prefs = await SharedPreferences.getInstance();
   try {
     await NotificationService.instance.init(prefs);
     unawaited(NotificationService.instance
