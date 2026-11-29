@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/glass.dart';
 import '../../../providers/app_state.dart';
 import '../../analysis/analysis_screen.dart';
@@ -22,6 +22,7 @@ class AppDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final appState = context.watch<AppState>();
     final isManager = appState.isManager;
     final name = appState.userName.isNotEmpty
@@ -47,12 +48,12 @@ class AppDrawer extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
                 colors: [
-                  Colors.white.withOpacity(0.20),
-                  Colors.white.withOpacity(0.05),
+                  p.glassBase.withOpacity(p.drawerFillTop),
+                  p.glassBase.withOpacity(p.drawerFillBottom),
                 ],
               ),
               border: BorderDirectional(
-                end: BorderSide(color: Colors.white.withOpacity(0.22)),
+                end: BorderSide(color: p.drawerBorder),
               ),
             ),
             child: SafeArea(
@@ -63,11 +64,11 @@ class AppDrawer extends StatelessWidget {
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: [
-                        AppColors.primaryBlue.withOpacity(0.40),
-                        AppColors.primaryPink.withOpacity(0.40),
+                        p.primaryBlue.withOpacity(p.headerOpacity),
+                        p.primaryPink.withOpacity(p.headerOpacity),
                       ]),
                       border: Border(
-                        bottom: BorderSide(color: Colors.white.withOpacity(0.2)),
+                        bottom: BorderSide(color: p.hairline),
                       ),
                     ),
                     child: Column(
@@ -121,7 +122,7 @@ class AppDrawer extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Divider(color: Colors.white.withOpacity(0.18)),
+                  Divider(color: p.hairline),
                   _item(context, icon: Icons.logout, label: 'تغيير الدور',
                     onTap: () async {
                       await context.read<AppState>().resetRole();
@@ -138,16 +139,17 @@ class AppDrawer extends StatelessWidget {
   }
 
   Widget _item(BuildContext context, {required IconData icon, required String label, Widget? screen, VoidCallback? onTap, bool selected = false}) {
-    final color = selected ? AppColors.primaryBlue : AppColors.textPrimary;
+    final p = context.palette;
+    final color = selected ? p.primaryBlue : p.textPrimary;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
       decoration: selected
           ? BoxDecoration(
-              color: AppColors.primaryBlue.withOpacity(0.14),
+              color: p.primaryBlue.withOpacity(0.14),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.primaryBlue.withOpacity(0.4)),
+              border: Border.all(color: p.primaryBlue.withOpacity(0.4)),
               boxShadow: [
-                BoxShadow(color: AppColors.primaryBlue.withOpacity(0.25), blurRadius: 18),
+                BoxShadow(color: p.primaryBlue.withOpacity(p.isLight ? 0.10 : 0.25), blurRadius: 18),
               ],
             )
           : null,
