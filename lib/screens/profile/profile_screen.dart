@@ -3,7 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
 import '../../providers/profile_provider.dart';
@@ -59,6 +59,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _save() async {
+    final p = context.palette;
     setState(() => _saving = true);
     final appState = context.read<AppState>();
     final role = appState.role ?? 'manager';
@@ -71,13 +72,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await appState.setUserName(profile.name);
     if (mounted) {
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        backgroundColor: AppColors.success, content: Text('تم الحفظ ✓')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: p.success, content: Text('تم الحفظ ✓')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     if (!_loaded) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -95,15 +97,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     CircleAvatar(
                       radius: 52,
-                      backgroundColor: AppColors.cardElevated,
+                      backgroundColor: p.cardElevated,
                       backgroundImage: _imagePath != null ? FileImage(File(_imagePath!)) : null,
                       child: _imagePath == null
-                        ? const Icon(Icons.person, size: 50, color: AppColors.textMuted)
+                        ? Icon(Icons.person, size: 50, color: p.textMuted)
                         : null),
                     Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryBlue, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: p.primaryBlue, shape: BoxShape.circle),
                       child: const Icon(Icons.camera_alt, color: Colors.white, size: 16)),
                   ],
                 ),
@@ -127,6 +129,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             GradientButton(label: 'حفظ التغييرات',
               icon: Icons.check, loading: _saving, onPressed: _save),
             const SizedBox(height: 32),
+            _themeTile(),
             _lockTile(),
             _info(icon: Icons.security, title: 'الخصوصية',
               subtitle: 'كل بياناتك محفوظة محلياً على هذا الجهاز فقط'),
@@ -140,13 +143,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _toggleLock(bool enable) async {
+    final p = context.palette;
     final appState = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
     final lock = AppLockService();
 
     if (enable && !await lock.isDeviceSupported()) {
-      messenger.showSnackBar(const SnackBar(
-        backgroundColor: AppColors.warning,
+      messenger.showSnackBar(SnackBar(
+        backgroundColor: p.warning,
         content: Text('فعّل بصمة أو قفل شاشة للجهاز من إعدادات الهاتف أولاً')));
       return;
     }
@@ -159,23 +163,130 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await appState.setLockEnabled(enable);
   }
 
+  Widget _themeTile() {
+    final p = context.palette;
+    final isLight = context.watch<AppState>().isLightTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: p.card,
+        borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.palette_outlined, color: p.primaryBlue, size: 22),
+              const SizedBox(width: 12),
+              Text('المظهر',
+                style: TextStyle(color: p.textPrimary,
+                  fontWeight: FontWeight.w600, fontSize: 14)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _themeOption(
+                  label: 'الافتراضي',
+                  preview: AppPalette.dark,
+                  selected: !isLight,
+                  onTap: () => context.read<AppState>().setLightTheme(false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _themeOption(
+                  label: 'المشرق',
+                  preview: AppPalette.light,
+                  selected: isLight,
+                  onTap: () => context.read<AppState>().setLightTheme(true),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _themeOption({
+    required String label,
+    required AppPalette preview,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final p = context.palette;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: preview.background,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? p.primaryBlue : p.divider,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _dot(preview.card),
+                _dot(preview.primaryBlue),
+                _dot(preview.primaryPink),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  Icon(Icons.check_circle, size: 16, color: preview.primaryBlue),
+                  const SizedBox(width: 4),
+                ],
+                Text(label,
+                  style: TextStyle(color: preview.textPrimary,
+                    fontSize: 13, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dot(Color c) => Container(
+        width: 18,
+        height: 18,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: c,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.grey.withOpacity(0.35)),
+        ),
+      );
+
   Widget _lockTile() {
+    final p = context.palette;
     final enabled = context.watch<AppState>().lockEnabled;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      decoration: BoxDecoration(color: AppColors.card,
+      decoration: BoxDecoration(color: p.card,
         borderRadius: BorderRadius.circular(14)),
       child: SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        activeColor: AppColors.primaryBlue,
-        secondary: const Icon(Icons.fingerprint,
-          color: AppColors.primaryBlue, size: 22),
-        title: const Text('قفل التطبيق',
-          style: TextStyle(color: AppColors.textPrimary,
+        activeColor: p.primaryBlue,
+        secondary: Icon(Icons.fingerprint,
+          color: p.primaryBlue, size: 22),
+        title: Text('قفل التطبيق',
+          style: TextStyle(color: p.textPrimary,
             fontWeight: FontWeight.w600, fontSize: 14)),
-        subtitle: const Text('بصمة الإصبع أو رمز قفل الجهاز عند فتح التطبيق',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+        subtitle: Text('بصمة الإصبع أو رمز قفل الجهاز عند فتح التطبيق',
+          style: TextStyle(color: p.textSecondary, fontSize: 12)),
         value: enabled,
         onChanged: _toggleLock,
       ),
@@ -183,23 +294,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _info({required IconData icon, required String title, required String subtitle}) {
+    final p = context.palette;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: AppColors.card,
+      decoration: BoxDecoration(color: p.card,
         borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.primaryBlue, size: 22),
+          Icon(icon, color: p.primaryBlue, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: AppColors.textPrimary,
+                Text(title, style: TextStyle(color: p.textPrimary,
                   fontWeight: FontWeight.w600, fontSize: 14)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                Text(subtitle, style: TextStyle(color: p.textSecondary, fontSize: 12)),
               ],
             ),
           ),
