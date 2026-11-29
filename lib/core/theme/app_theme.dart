@@ -1,28 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../constants/app_colors.dart';
+import 'app_palette.dart';
 import 'glass.dart';
 
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get darkTheme {
-    const colorScheme = ColorScheme.dark(
-      primary: AppColors.primaryBlue,
-      secondary: AppColors.primaryPink,
-      surface: AppColors.card,
-      error: AppColors.danger,
-      onPrimary: Colors.white,
-      onSecondary: Colors.white,
-      onSurface: AppColors.textPrimary,
-      onError: Colors.white,
-    );
+  /// المظهر الافتراضي (داكن)
+  static ThemeData get darkTheme => _build(AppPalette.dark);
+
+  /// المظهر المشرق (فاتح)
+  static ThemeData get lightTheme => _build(AppPalette.light);
+
+  static ThemeData _build(AppPalette p) {
+    final isLight = p.isLight;
+
+    final colorScheme = isLight
+        ? ColorScheme.light(
+            primary: p.primaryBlue,
+            secondary: p.primaryPink,
+            surface: p.card,
+            error: p.danger,
+            onPrimary: Colors.white,
+            onSecondary: Colors.white,
+            onSurface: p.textPrimary,
+            onError: Colors.white,
+          )
+        : ColorScheme.dark(
+            primary: p.primaryBlue,
+            secondary: p.primaryPink,
+            surface: p.card,
+            error: p.danger,
+            onPrimary: Colors.white,
+            onSecondary: Colors.white,
+            onSurface: p.textPrimary,
+            onError: Colors.white,
+          );
+
+    final baseText = isLight
+        ? ThemeData.light().textTheme.apply(
+            bodyColor: p.textPrimary, displayColor: p.textPrimary)
+        : ThemeData.dark().textTheme;
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: isLight ? Brightness.light : Brightness.dark,
       colorScheme: colorScheme,
+      extensions: <ThemeExtension<dynamic>>[p],
       // الشاشات شفافة: الخلفية الزجاجية تأتي من GlassPageTransitionsBuilder
       scaffoldBackgroundColor: Colors.transparent,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
@@ -37,38 +62,36 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrimColor: const Color(0x66050810),
+        scrimColor: p.scrim,
       ),
-      textTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme),
+      textTheme: GoogleFonts.cairoTextTheme(baseText),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: true,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle:
+            isLight ? p.systemOverlay : SystemUiOverlayStyle.light,
         titleTextStyle: GoogleFonts.cairo(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontSize: 20,
           fontWeight: FontWeight.w700,
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        iconTheme: IconThemeData(color: p.textPrimary),
       ),
       cardTheme: CardTheme(
-        color: Colors.white.withOpacity(0.07),
+        color: p.fieldFill,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: Colors.white.withOpacity(GlassStyle.borderOpacity),
-            width: 1,
-          ),
+          side: BorderSide(color: p.glassBorder, width: 1),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withOpacity(0.07),
+        fillColor: p.fieldFill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -76,18 +99,18 @@ class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.14), width: 1),
+          borderSide: BorderSide(color: p.fieldBorder, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
+          borderSide: BorderSide(color: p.primaryBlue, width: 1.5),
         ),
-        hintStyle: const TextStyle(color: AppColors.textMuted),
-        labelStyle: const TextStyle(color: AppColors.textSecondary),
+        hintStyle: TextStyle(color: p.textMuted),
+        labelStyle: TextStyle(color: p.textSecondary),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryBlue,
+          backgroundColor: p.primaryBlue,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -95,17 +118,17 @@ class AppTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: AppColors.primaryBlue),
+        style: TextButton.styleFrom(foregroundColor: p.primaryBlue),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.divider,
+      dividerTheme: DividerThemeData(
+        color: p.divider,
         thickness: 1,
         space: 1,
       ),
-      iconTheme: const IconThemeData(color: AppColors.textSecondary),
+      iconTheme: IconThemeData(color: p.textSecondary),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.cardElevated,
-        contentTextStyle: const TextStyle(color: AppColors.textPrimary),
+        backgroundColor: p.cardElevated,
+        contentTextStyle: TextStyle(color: p.textPrimary),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
