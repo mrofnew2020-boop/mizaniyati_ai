@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import 'app_palette.dart';
 
 /// قيم التأثير الزجاجي في مكان واحد: غيّر الرقم هنا فيتغير في كل التطبيق.
 class GlassStyle {
@@ -26,22 +26,21 @@ class GlassStyle {
   static const double glowViolet = 0.45;
 }
 
-/// الخلفية الموحدة: لون داكن + توهجات ناعمة، وهي التي تُظهر التأثير الزجاجي.
+/// الخلفية الموحدة: لون الأرضية + توهجات ناعمة، وهي التي تُظهر التأثير الزجاجي.
 class GlassBackground extends StatelessWidget {
   final Widget child;
   const GlassBackground({super.key, required this.child});
 
-  static const Color _violet = Color(0xFF7C5CFF);
-
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: AppColors.background),
-        _glow(const Alignment(-1.15, -0.95), AppColors.primaryBlue, GlassStyle.glowCyan, 340),
-        _glow(const Alignment(1.2, 0.2), AppColors.primaryPink, GlassStyle.glowPink, 360),
-        _glow(const Alignment(-0.7, 1.2), _violet, GlassStyle.glowViolet, 340),
+        ColoredBox(color: p.background),
+        _glow(const Alignment(-1.15, -0.95), p.glowColors[0], p.glowOpacities[0], 340),
+        _glow(const Alignment(1.2, 0.2), p.glowColors[1], p.glowOpacities[1], 360),
+        _glow(const Alignment(-0.7, 1.2), p.glowColors[2], p.glowOpacities[2], 340),
         child,
       ],
     );
@@ -93,10 +92,11 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final r = BorderRadius.circular(radius);
-    final base = tint ?? Colors.white;
-    final extraTop = tint == null ? 0.0 : 0.06;
-    final extraBottom = tint == null ? 0.0 : 0.03;
+    final base = tint ?? p.glassBase;
+    final fillTop = tint == null ? p.glassFillTop : p.tintFillTop;
+    final fillBottom = tint == null ? p.glassFillBottom : p.tintFillBottom;
 
     Widget surface = Container(
       padding: padding,
@@ -106,12 +106,12 @@ class GlassCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            base.withOpacity(GlassStyle.fillTop + extraTop),
-            base.withOpacity(GlassStyle.fillBottom + extraBottom),
+            base.withOpacity(fillTop),
+            base.withOpacity(fillBottom),
           ],
         ),
         border: Border.all(
-          color: borderColor ?? Colors.white.withOpacity(GlassStyle.borderOpacity),
+          color: borderColor ?? p.glassBorder,
         ),
       ),
       child: child,
@@ -131,7 +131,7 @@ class GlassCard extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [
                   Colors.white.withOpacity(0),
-                  Colors.white.withOpacity(GlassStyle.shine),
+                  Colors.white.withOpacity(p.glassShine),
                   Colors.white.withOpacity(0),
                 ]),
               ),
@@ -151,7 +151,14 @@ class GlassCard extends StatelessWidget {
       );
     }
 
-    return Container(margin: margin, width: width, child: surface);
+    return Container(
+      margin: margin,
+      width: width,
+      decoration: (tint == null && p.glassShadows.isNotEmpty)
+          ? BoxDecoration(borderRadius: r, boxShadow: p.glassShadows)
+          : null,
+      child: surface,
+    );
   }
 }
 
