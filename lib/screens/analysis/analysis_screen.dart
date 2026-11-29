@@ -2,7 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/db/database_helper.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
@@ -19,6 +19,8 @@ class AnalysisScreen extends StatefulWidget {
 }
 
 class _AnalysisScreenState extends State<AnalysisScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   DateTime _startDate = DateTime.now().subtract(const Duration(days: 30));
   DateTime _endDate = DateTime.now();
   int? _selectedCategoryId;
@@ -92,7 +94,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             
             DropdownButtonFormField<int?>(
               value: _selectedCategoryId,
-              dropdownColor: AppColors.cardElevated,
+              dropdownColor: pal.cardElevated,
               decoration: const InputDecoration(
                 hintText: 'كل التصنيفات',
                 prefixIcon: Icon(Icons.filter_list),
@@ -109,25 +111,25 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             ),
             
             const SizedBox(height: 24),
-            const Text('منحنى المصروفات', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+            Text('منحنى المصروفات', style: TextStyle(color: pal.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
             
             Container(
               height: 250,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: pal.card,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _dailyData.isEmpty
-                      ? const Center(child: Text('لا توجد بيانات في هذه الفترة', style: TextStyle(color: AppColors.textSecondary)))
+                      ? Center(child: Text('لا توجد بيانات في هذه الفترة', style: TextStyle(color: pal.textSecondary)))
                       : _buildChart(),
             ),
 
             const SizedBox(height: 32),
-            const Text('مراقبة سقوف المصروفات المتغيرة', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
+            Text('مراقبة سقوف المصروفات المتغيرة', style: TextStyle(color: pal.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             _buildCapsMonitoring(cats, appState),
             
@@ -144,19 +146,19 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: AppColors.cardElevated,
+          color: pal.cardElevated,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: pal.divider),
         ),
         child: Row(
           children: [
-            const Icon(Icons.calendar_today, color: AppColors.primaryBlue, size: 16),
+            Icon(Icons.calendar_today, color: pal.primaryBlue, size: 16),
             const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-                Text(DateHelper.formatArabic(date), style: const TextStyle(color: AppColors.textPrimary, fontSize: 13)),
+                Text(label, style: TextStyle(color: pal.textMuted, fontSize: 10)),
+                Text(DateHelper.formatArabic(date), style: TextStyle(color: pal.textPrimary, fontSize: 13)),
               ],
             ),
           ],
@@ -181,7 +183,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         gridData: FlGridData(
           show: true,
           drawVerticalLine: false,
-          getDrawingHorizontalLine: (value) => FlLine(color: AppColors.divider.withOpacity(0.5), strokeWidth: 1),
+          getDrawingHorizontalLine: (value) => FlLine(color: pal.divider.withOpacity(0.5), strokeWidth: 1),
         ),
         titlesData: FlTitlesData(
           show: true,
@@ -193,7 +195,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               reservedSize: 50,
               getTitlesWidget: (value, meta) {
                 if (value == meta.max || value == 0) return const SizedBox();
-                return Text(CurrencyFormatter.formatShort(value), style: const TextStyle(color: AppColors.textMuted, fontSize: 10));
+                return Text(CurrencyFormatter.formatShort(value), style: TextStyle(color: pal.textMuted, fontSize: 10));
               },
             ),
           ),
@@ -207,7 +209,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 if (index < 0 || index >= sortedDates.length) return const SizedBox();
                 return Padding(
                   padding: const EdgeInsets.only(top: 8.0),
-                  child: Text(DateHelper.formatShort(sortedDates[index]), style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                  child: Text(DateHelper.formatShort(sortedDates[index]), style: TextStyle(color: pal.textMuted, fontSize: 10)),
                 );
               },
             ),
@@ -219,14 +221,14 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         lineTouchData: LineTouchData(
           enabled: true,
           touchTooltipData: LineTouchTooltipData(
-            getTooltipColor: (spot) => AppColors.cardElevated,
-            tooltipBorder: const BorderSide(color: AppColors.primaryBlue, width: 1),
+            getTooltipColor: (spot) => pal.cardElevated,
+            tooltipBorder: BorderSide(color: pal.primaryBlue, width: 1),
             getTooltipItems: (touchedSpots) {
               return touchedSpots.map((spot) {
                 final date = sortedDates[spot.x.toInt()];
                 return LineTooltipItem(
                   '${DateHelper.formatArabic(date)}\n${CurrencyFormatter.format(spot.y)}',
-                  const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                  TextStyle(color: pal.textPrimary, fontWeight: FontWeight.bold, fontSize: 12),
                 );
               }).toList();
             },
@@ -237,7 +239,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             spots: spots,
             isCurved: true,
             curveSmoothness: 0.3,
-            gradient: AppColors.primaryGradient,
+            gradient: pal.primaryGradient,
             barWidth: 3,
             isStrokeCapRound: true,
             dotData: FlDotData(
@@ -245,7 +247,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               getDotPainter: (spot, percent, barData, index) {
                 return FlDotCirclePainter(
                   radius: 4,
-                  color: AppColors.primaryPink,
+                  color: pal.primaryPink,
                   strokeWidth: 2,
                   strokeColor: Colors.white,
                 );
@@ -255,8 +257,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               show: true,
               gradient: LinearGradient(
                 colors: [
-                  AppColors.primaryBlue.withOpacity(0.3),
-                  AppColors.primaryBlue.withOpacity(0.0),
+                  pal.primaryBlue.withOpacity(0.3),
+                  pal.primaryBlue.withOpacity(0.0),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -274,7 +276,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final variableCatsWithCap = cats.where((c) => !c.isFixed && c.hasCap).toList();
     
     if (variableCatsWithCap.isEmpty) {
-      return const Text('لا توجد مصروفات متغيرة لها سقف', style: TextStyle(color: AppColors.textSecondary, fontSize: 13));
+      return Text('لا توجد مصروفات متغيرة لها سقف', style: TextStyle(color: pal.textSecondary, fontSize: 13));
     }
 
     return Column(
@@ -288,9 +290,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: pal.card,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: remaining < 0 ? AppColors.danger : AppColors.divider),
+            border: Border.all(color: remaining < 0 ? pal.danger : pal.divider),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,10 +300,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(cat.name, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+                  Text(cat.name, style: TextStyle(color: pal.textPrimary, fontWeight: FontWeight.bold)),
                   Text(
                     'السقف: ${CurrencyFormatter.formatShort(cat.cap!)}',
-                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                    style: TextStyle(color: pal.textSecondary, fontSize: 12),
                   ),
                 ],
               ),
@@ -311,8 +313,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 child: LinearProgressIndicator(
                   value: (currentTotal / cat.cap!).clamp(0.0, 1.0),
                   minHeight: 8,
-                  backgroundColor: AppColors.cardElevated,
-                  valueColor: AlwaysStoppedAnimation(remaining < 0 ? AppColors.danger : AppColors.primaryPink),
+                  backgroundColor: pal.cardElevated,
+                  valueColor: AlwaysStoppedAnimation(remaining < 0 ? pal.danger : pal.primaryPink),
                 ),
               ),
               const SizedBox(height: 8),
@@ -321,12 +323,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 children: [
                   Text(
                     remaining < 0 ? 'تجاوزت السقف بمبلغ ${CurrencyFormatter.formatShort(remaining.abs())}' : 'المتبقي: ${CurrencyFormatter.formatShort(remaining)}',
-                    style: TextStyle(color: remaining < 0 ? AppColors.danger : AppColors.success, fontWeight: FontWeight.w600, fontSize: 12),
+                    style: TextStyle(color: remaining < 0 ? pal.danger : pal.success, fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                   if (remaining > 0)
                     Text(
                       'المتاح يومياً: ${CurrencyFormatter.formatShort(dailyAllowance)}',
-                      style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: pal.primaryBlue, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                 ],
               ),
