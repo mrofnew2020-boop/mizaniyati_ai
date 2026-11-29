@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_palette.dart';
 import '../../../core/utils/currency_formatter.dart';
 
 class BalanceRing extends StatelessWidget {
@@ -14,6 +14,7 @@ class BalanceRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final net = income - expense;
     final percent = income > 0 ? ((expense / income) * 100).toStringAsFixed(0) : '0';
 
@@ -28,30 +29,31 @@ class BalanceRing extends StatelessWidget {
               income: income,
               expense: expense,
               stroke: 18, // تصغير سمك الخط قليلاً لتبدو أكثر دقة مع التوهج
+              palette: p,
             ),
           ),
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('الصافي',
-                style: TextStyle(color: AppColors.textSecondary,
+              Text('الصافي',
+                style: TextStyle(color: p.textSecondary,
                   fontSize: 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
               Text(
                 CurrencyFormatter.formatShort(net),
                 style: TextStyle(
-                  color: net < 0 ? AppColors.danger : Colors.white,
+                  color: net < 0 ? p.danger : p.textPrimary,
                   fontSize: 28, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.primaryPink.withOpacity(0.15),
+                  color: p.primaryPink.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20)),
                 child: Text('$percent% من الدخل',
                   textDirection: TextDirection.rtl,
-                  style: const TextStyle(color: AppColors.primaryPink,
+                  style: TextStyle(color: p.primaryPink,
                     fontSize: 11, fontWeight: FontWeight.w700)),
               ),
             ],
@@ -66,11 +68,13 @@ class _RingPainter extends CustomPainter {
   final double income;
   final double expense;
   final double stroke;
+  final AppPalette palette;
 
   _RingPainter({
     required this.income,
     required this.expense,
     required this.stroke,
+    required this.palette,
   });
 
   @override
@@ -81,7 +85,7 @@ class _RingPainter extends CustomPainter {
 
     // 1. رسم الدائرة الخلفية الرمادية
     final bgPaint = Paint()
-      ..color = AppColors.cardElevated
+      ..color = palette.cardElevated
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     canvas.drawCircle(center, radius, bgPaint);
@@ -100,7 +104,7 @@ class _RingPainter extends CustomPainter {
     if (blueSweep > 0) {
       // طبقة التوهج
       final blueGlowPaint = Paint()
-        ..color = AppColors.primaryBlue.withOpacity(0.6)
+        ..color = palette.primaryBlue.withOpacity(palette.ringGlow)
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round
@@ -109,7 +113,7 @@ class _RingPainter extends CustomPainter {
 
       // الطبقة الواضحة
       final bluePaint = Paint()
-        ..color = AppColors.primaryBlue
+        ..color = palette.primaryBlue
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;
@@ -118,12 +122,12 @@ class _RingPainter extends CustomPainter {
 
     // --- رسم القوس الزهري (المصروفات) ---
     if (pinkSweep > 0) {
-      final pinkColor = expense > income ? AppColors.danger : AppColors.primaryPink;
+      final pinkColor = expense > income ? palette.danger : palette.primaryPink;
       final pinkStartAngle = startAngle + blueSweep;
 
       // طبقة التوهج
       final pinkGlowPaint = Paint()
-        ..color = pinkColor.withOpacity(0.6)
+        ..color = pinkColor.withOpacity(palette.ringGlow)
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round
@@ -144,5 +148,6 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(covariant _RingPainter oldDelegate) =>
       oldDelegate.income != income ||
       oldDelegate.expense != expense ||
-      oldDelegate.stroke != stroke;
+      oldDelegate.stroke != stroke ||
+      oldDelegate.palette != palette;
 }
