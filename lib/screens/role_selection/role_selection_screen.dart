@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/constants/app_constants.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
@@ -17,6 +17,8 @@ class RoleSelectionScreen extends StatefulWidget {
 }
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   String? _selectedRole;
   final _nameCtrl = TextEditingController();
   final _payDayCtrl = TextEditingController(text: '1');
@@ -99,13 +101,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
             children: [
               const SizedBox(height: 24),
               ShaderMask(
-                shaderCallback: (rect) => AppColors.primaryGradient.createShader(rect),
+                shaderCallback: (rect) => pal.primaryGradient.createShader(rect),
                 child: const Text('ميزانيتي AI',
                   style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: Colors.white)),
               ),
               const SizedBox(height: 8),
-              const Text('اختر دورك لتبدأ',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 16)),
+              Text('اختر دورك لتبدأ',
+                style: TextStyle(color: pal.textSecondary, fontSize: 16)),
               const SizedBox(height: 32),
               _roleCard(
                 role: AppConstants.roleManager,
@@ -121,8 +123,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 description: 'يسجّل مصروفاته اليومية ويرسلها لمدير الميزانية',
               ),
               const SizedBox(height: 28),
-              const Text('اسمك',
-                style: TextStyle(color: AppColors.textSecondary,
+              Text('اسمك',
+                style: TextStyle(color: pal.textSecondary,
                   fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               TextField(
@@ -134,8 +136,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               ),
               if (isManagerSelected) ...[
                 const SizedBox(height: 16),
-                const Text('يوم الراتب (1-28)',
-                  style: TextStyle(color: AppColors.textSecondary,
+                Text('يوم الراتب (1-28)',
+                  style: TextStyle(color: pal.textSecondary,
                     fontSize: 13, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 TextField(
@@ -173,10 +175,10 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primaryBlue.withOpacity(0.12) : AppColors.card,
+          color: selected ? pal.primaryBlue.withOpacity(0.12) : pal.card,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? AppColors.primaryBlue : AppColors.divider,
+            color: selected ? pal.primaryBlue : pal.divider,
             width: selected ? 2 : 1),
         ),
         child: Row(
@@ -184,11 +186,11 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
             Container(
               width: 54, height: 54,
               decoration: BoxDecoration(
-                gradient: selected ? AppColors.primaryGradient : null,
-                color: selected ? null : AppColors.cardElevated,
+                gradient: selected ? pal.primaryGradient : null,
+                color: selected ? null : pal.cardElevated,
                 borderRadius: BorderRadius.circular(14)),
               child: Icon(icon,
-                color: selected ? Colors.white : AppColors.textSecondary, size: 28),
+                color: selected ? Colors.white : pal.textSecondary, size: 28),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -196,17 +198,17 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                    style: const TextStyle(color: AppColors.textPrimary,
+                    style: TextStyle(color: pal.textPrimary,
                       fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(description,
-                    style: const TextStyle(color: AppColors.textSecondary,
+                    style: TextStyle(color: pal.textSecondary,
                       fontSize: 12, height: 1.4)),
                 ],
               ),
             ),
             if (selected)
-              const Icon(Icons.check_circle, color: AppColors.primaryBlue, size: 22),
+              Icon(Icons.check_circle, color: pal.primaryBlue, size: 22),
           ],
         ),
       ),
