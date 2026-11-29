@@ -13,6 +13,7 @@ class AppState extends ChangeNotifier {
   String? _pin; // null = لم يُنشأ رقم سري للمدير بعد
   bool _lockEnabled = false; // قفل التطبيق بالبصمة/رمز الجهاز
   DateTime? _lastBackupAt;
+  bool _lightTheme = false; // false = المظهر الافتراضي، true = المظهر المشرق
 
   bool get ready => _ready;
   String? get role => _role;
@@ -25,6 +26,7 @@ class AppState extends ChangeNotifier {
   bool get hasPin => _pin != null;
   bool get lockEnabled => _lockEnabled;
   DateTime? get lastBackupAt => _lastBackupAt;
+  bool get isLightTheme => _lightTheme;
 
   Future<void> _load() async {
     _role = _prefs.getString('role');
@@ -34,6 +36,7 @@ class AppState extends ChangeNotifier {
     final savedPin = _prefs.getString('pin');
     _pin = (savedPin == null || savedPin == '1234') ? null : savedPin;
     _lockEnabled = _prefs.getBool('app_lock_enabled') ?? false;
+    _lightTheme = _prefs.getString('theme_mode') == 'light';
     _lastBackupAt = DateTime.tryParse(
         _prefs.getString(NotificationService.lastBackupKey) ?? '');
     _ready = true;
@@ -69,6 +72,13 @@ class AppState extends ChangeNotifier {
     _lockEnabled = value;
     await _prefs.setBool('app_lock_enabled', value);
     notifyListeners();
+  }
+
+  /// تبديل المظهر: يُطبَّق فورًا ثم يُحفظ.
+  Future<void> setLightTheme(bool value) async {
+    _lightTheme = value;
+    notifyListeners();
+    await _prefs.setString('theme_mode', value ? 'light' : 'dark');
   }
 
   /// يُستدعى بعد حفظ نسخة احتياطية بنجاح.
