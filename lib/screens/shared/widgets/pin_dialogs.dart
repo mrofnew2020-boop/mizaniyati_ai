@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_colors.dart';
+import '../../../core/theme/app_palette.dart';
 
 enum PinCheck { ok, forgot, cancel }
 
@@ -54,6 +54,8 @@ class _EnterPinDialog extends StatefulWidget {
 }
 
 class _EnterPinDialogState extends State<_EnterPinDialog> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final TextEditingController _ctrl = TextEditingController();
   String? _error;
 
@@ -77,9 +79,9 @@ class _EnterPinDialogState extends State<_EnterPinDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.cardElevated,
+      backgroundColor: pal.cardElevated,
       title: Text(widget.title,
-          style: const TextStyle(color: AppColors.textPrimary)),
+          style: TextStyle(color: pal.textPrimary)),
       content: TextField(
         controller: _ctrl,
         autofocus: true,
@@ -118,6 +120,8 @@ class _CreatePinDialog extends StatefulWidget {
 }
 
 class _CreatePinDialogState extends State<_CreatePinDialog> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final TextEditingController _pin = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
   String? _error;
@@ -150,9 +154,9 @@ class _CreatePinDialogState extends State<_CreatePinDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.cardElevated,
+      backgroundColor: pal.cardElevated,
       title: Text(widget.title,
-          style: const TextStyle(color: AppColors.textPrimary)),
+          style: TextStyle(color: pal.textPrimary)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
