@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
@@ -13,6 +13,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.palette;
     final expProvider = context.watch<ExpenseProvider>();
     final expenses = expProvider.periodExpenses;
 
@@ -21,9 +22,9 @@ class ExpenseHistoryScreen extends StatelessWidget {
         title: const Text('سجل المصروفات'),
       ),
       body: expenses.isEmpty
-          ? const Center(
+          ? Center(
               child: Text('لا توجد مصروفات مسجلة هذا الشهر',
-                  style: TextStyle(color: AppColors.textSecondary)))
+                  style: TextStyle(color: pal.textSecondary)))
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: expenses.length,
@@ -36,7 +37,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.only(left: 20),
                     decoration: BoxDecoration(
-                      color: AppColors.danger,
+                      color: pal.danger,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Icon(Icons.delete, color: Colors.white),
@@ -52,14 +53,14 @@ class ExpenseHistoryScreen extends StatelessWidget {
                       leading: Container(
                         width: 44, height: 44,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryPink.withOpacity(0.15),
+                          color: pal.primaryPink.withOpacity(0.15),
                           borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.receipt_long,
-                            color: AppColors.primaryPink, size: 22),
+                        child: Icon(Icons.receipt_long,
+                            color: pal.primaryPink, size: 22),
                       ),
                       title: Text(expense.categoryNameSnapshot,
-                          style: const TextStyle(
-                              color: AppColors.textPrimary,
+                          style: TextStyle(
+                              color: pal.textPrimary,
                               fontWeight: FontWeight.w600)),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,19 +68,19 @@ class ExpenseHistoryScreen extends StatelessWidget {
                           // عرض الملاحظة إذا وجدت
                           if (expense.note != null && expense.note!.isNotEmpty)
                             Text(expense.note!,
-                                style: const TextStyle(
-                                    color: AppColors.primaryBlue, fontSize: 12)),
+                                style: TextStyle(
+                                    color: pal.primaryBlue, fontSize: 12)),
                           Text(
                             DateHelper.formatArabic(DateTime.parse(expense.date)),
-                            style: const TextStyle(
-                                color: AppColors.textMuted, fontSize: 12),
+                            style: TextStyle(
+                                color: pal.textMuted, fontSize: 12),
                           ),
                         ],
                       ),
                       trailing: Text(
                         CurrencyFormatter.formatShort(expense.amount),
-                        style: const TextStyle(
-                            color: AppColors.primaryPink,
+                        style: TextStyle(
+                            color: pal.primaryPink,
                             fontSize: 16,
                             fontWeight: FontWeight.w700),
                       ),
@@ -92,21 +93,22 @@ class ExpenseHistoryScreen extends StatelessWidget {
   }
 
   Future<bool?> _confirmDelete(BuildContext context) {
+    final pal = context.palette;
     return showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: AppColors.cardElevated,
-        title: const Text('حذف المصروف',
-            style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text('هل أنت متأكد من حذف هذا المصروف نهائياً؟',
-            style: TextStyle(color: AppColors.textSecondary)),
+        backgroundColor: pal.cardElevated,
+        title: Text('حذف المصروف',
+            style: TextStyle(color: pal.textPrimary)),
+        content: Text('هل أنت متأكد من حذف هذا المصروف نهائياً؟',
+            style: TextStyle(color: pal.textSecondary)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: const Text('إلغاء')),
           TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('حذف', style: TextStyle(color: AppColors.danger))),
+              child: Text('حذف', style: TextStyle(color: pal.danger))),
         ],
       ),
     );
@@ -114,6 +116,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
 
   Future<void> _showEditDialog(
       BuildContext context, Expense expense, ExpenseProvider provider) async {
+    final pal = context.palette;
     final cats = context.read<CategoryProvider>().categories;
     int? selectedCatId = expense.categoryId ?? (cats.isNotEmpty ? cats.first.id : null);
     final amountCtrl =
@@ -124,7 +127,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: pal.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -138,9 +141,9 @@ class ExpenseHistoryScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('تعديل المصروف',
+              Text('تعديل المصروف',
                   style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: pal.textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
@@ -153,7 +156,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: selectedCatId,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: pal.cardElevated,
                 items: cats.map((c) => DropdownMenuItem(
                   value: c.id, child: Text(c.name))).toList(),
                 onChanged: (v) => setModal(() => selectedCatId = v),
@@ -182,7 +185,7 @@ class ExpenseHistoryScreen extends StatelessWidget {
                   decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.calendar_today)),
                   child: Text(DateHelper.formatArabic(date),
-                      style: const TextStyle(color: AppColors.textPrimary)),
+                      style: TextStyle(color: pal.textPrimary)),
                 ),
               ),
               const SizedBox(height: 20),
