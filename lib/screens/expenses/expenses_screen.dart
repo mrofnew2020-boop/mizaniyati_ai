@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../models/expense_category.dart';
 import '../../providers/category_provider.dart';
@@ -33,16 +33,17 @@ class ExpensesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.palette;
     final cp = context.watch<CategoryProvider>();
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('المصروفات'),
-          bottom: const TabBar(
-            indicatorColor: AppColors.primaryPink,
-            labelColor: AppColors.primaryPink,
-            unselectedLabelColor: AppColors.textSecondary,
+          bottom: TabBar(
+            indicatorColor: pal.primaryPink,
+            labelColor: pal.primaryPink,
+            unselectedLabelColor: pal.textSecondary,
             tabs: [Tab(text: 'التصنيفات'), Tab(text: 'الأرشيف')],
           ),
         ),
@@ -54,7 +55,7 @@ class ExpensesScreen extends StatelessWidget {
               ]),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _sheet(context),
-          backgroundColor: AppColors.primaryPink,
+          backgroundColor: pal.primaryPink,
           icon: const Icon(Icons.add, color: Colors.white),
           label: const Text('تصنيف', style: TextStyle(color: Colors.white))),
       ),
@@ -62,13 +63,14 @@ class ExpensesScreen extends StatelessWidget {
   }
 
   Widget _list(BuildContext context, CategoryProvider cp, {required bool archived}) {
+    final pal = context.palette;
     final items = archived
         ? cp.categories.where((c) => c.archived).toList()
         : cp.categories;
     if (items.isEmpty) {
       return Center(
         child: Text(archived ? 'لا يوجد مؤرشف' : 'لا يوجد تصنيفات',
-          style: const TextStyle(color: AppColors.textSecondary)));
+          style: TextStyle(color: pal.textSecondary)));
     }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -77,6 +79,7 @@ class ExpensesScreen extends StatelessWidget {
   }
 
   Widget _tile(BuildContext context, ExpenseCategory c, CategoryProvider cp, bool archived) {
+    final pal = context.palette;
     final exp = context.watch<ExpenseProvider>();
     final cap = exp.capStatuses[c.id];
     return Card(
@@ -91,25 +94,25 @@ class ExpensesScreen extends StatelessWidget {
                 Container(
                   width: 44, height: 44,
                   decoration: BoxDecoration(
-                    color: AppColors.primaryPink.withOpacity(0.15),
+                    color: pal.primaryPink.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(12)),
                   child: Icon(_iconFrom(c.icon),
-                    color: AppColors.primaryPink, size: 22)),
+                    color: pal.primaryPink, size: 22)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(c.name,
-                        style: const TextStyle(color: AppColors.textPrimary,
+                        style: TextStyle(color: pal.textPrimary,
                           fontWeight: FontWeight.w700, fontSize: 15)),
                       Text(c.isFixed ? 'ثابت' : 'متغير',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                        style: TextStyle(color: pal.textMuted, fontSize: 12)),
                     ],
                   ),
                 ),
                 PopupMenuButton<String>(
-                  color: AppColors.cardElevated,
+                  color: pal.cardElevated,
                   onSelected: (v) async {
                     switch (v) {
                       case 'edit': _sheet(context, existing: c); break;
@@ -132,24 +135,24 @@ class ExpensesScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: LinearProgressIndicator(
                   value: cap.ratio.clamp(0.0, 1.0), minHeight: 8,
-                  backgroundColor: AppColors.cardElevated,
+                  backgroundColor: pal.cardElevated,
                   valueColor: AlwaysStoppedAnimation(
-                    cap.ratio >= 1 ? AppColors.danger :
-                    cap.ratio >= 0.85 ? AppColors.warning : AppColors.primaryPink))),
+                    cap.ratio >= 1 ? pal.danger :
+                    cap.ratio >= 0.85 ? pal.warning : pal.primaryPink))),
               const SizedBox(height: 6),
               Row(
                 children: [
                   Text(CurrencyFormatter.formatInt(cap.currentTotal),
                     style: TextStyle(
-                      color: cap.ratio >= 1 ? AppColors.danger : AppColors.textSecondary,
+                      color: cap.ratio >= 1 ? pal.danger : pal.textSecondary,
                       fontSize: 12, fontWeight: FontWeight.w600)),
-                  const Text(' / ', style: TextStyle(color: AppColors.textMuted)),
+                  Text(' / ', style: TextStyle(color: pal.textMuted)),
                   Text(CurrencyFormatter.formatInt(cap.cap),
-                    style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                    style: TextStyle(color: pal.textMuted, fontSize: 12)),
                   const Spacer(),
                   Text('${(cap.ratio * 100).toStringAsFixed(0)}%',
                     style: TextStyle(
-                      color: cap.ratio >= 1 ? AppColors.danger : AppColors.textSecondary,
+                      color: cap.ratio >= 1 ? pal.danger : pal.textSecondary,
                       fontSize: 12, fontWeight: FontWeight.w700)),
                 ],
               ),
@@ -161,21 +164,22 @@ class ExpensesScreen extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, ExpenseCategory c, CategoryProvider cp) async {
+    final pal = context.palette;
     final count = await cp.countExpenses(c.id!);
     if (!context.mounted) return;
     if (count == 0) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('حذف التصنيف',
-            style: TextStyle(color: AppColors.textPrimary)),
+          backgroundColor: pal.cardElevated,
+          title: Text('حذف التصنيف',
+            style: TextStyle(color: pal.textPrimary)),
           content: Text('حذف "${c.name}" نهائياً؟',
-            style: TextStyle(color: AppColors.textSecondary)),
+            style: TextStyle(color: pal.textSecondary)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
             TextButton(onPressed: () => Navigator.pop(context, true),
-              child: const Text('حذف', style: TextStyle(color: AppColors.danger))),
+              child: Text('حذف', style: TextStyle(color: pal.danger))),
           ]));
       if (ok == true) {
         await cp.deleteWithTransfer(categoryId: c.id!, targetCategoryId: null);
@@ -193,19 +197,19 @@ class ExpensesScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          backgroundColor: AppColors.cardElevated,
-          title: const Text('نقل المصروفات',
-            style: TextStyle(color: AppColors.textPrimary)),
+          backgroundColor: pal.cardElevated,
+          title: Text('نقل المصروفات',
+            style: TextStyle(color: pal.textPrimary)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('لدى "${c.name}" \$count مصروفاً. اختر تصنيفاً لنقلها:',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                style: TextStyle(color: pal.textSecondary, fontSize: 13)),
               const SizedBox(height: 12),
               DropdownButtonFormField<ExpenseCategory>(
                 value: target,
-                dropdownColor: AppColors.cardElevated,
+                dropdownColor: pal.cardElevated,
                 items: others.map((t) => DropdownMenuItem(
                   value: t, child: Text(t.name))).toList(),
                 onChanged: (v) => setS(() => target = v!),
@@ -226,6 +230,7 @@ class ExpensesScreen extends StatelessWidget {
   }
 
   Future<void> _sheet(BuildContext context, {ExpenseCategory? existing}) async {
+    final pal = context.palette;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final capCtrl = TextEditingController(text: existing?.cap?.toStringAsFixed(0) ?? '');
     String type = existing?.type ?? 'variable';
@@ -235,7 +240,7 @@ class ExpensesScreen extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: pal.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (modalCtx) => StatefulBuilder(
@@ -248,7 +253,7 @@ class ExpensesScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(existing == null ? 'تصنيف جديد' : 'تعديل التصنيف',
-                  style: const TextStyle(color: AppColors.textPrimary,
+                  style: TextStyle(color: pal.textPrimary,
                     fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 16),
                 TextField(controller: nameCtrl,
@@ -256,7 +261,7 @@ class ExpensesScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: type,
-                  dropdownColor: AppColors.cardElevated,
+                  dropdownColor: pal.cardElevated,
                   items: const [
                     DropdownMenuItem(value: 'fixed', child: Text('ثابت')),
                     DropdownMenuItem(value: 'variable', child: Text('متغير')),
@@ -272,7 +277,7 @@ class ExpensesScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: capMode,
-                  dropdownColor: AppColors.cardElevated,
+                  dropdownColor: pal.cardElevated,
                   items: const [
                     DropdownMenuItem(value: 'manual', child: Text('سقف يدوي')),
                     DropdownMenuItem(value: 'auto', child: Text('تلقائي (متوسط 3 أشهر)')),
@@ -280,8 +285,8 @@ class ExpensesScreen extends StatelessWidget {
                   onChanged: (v) => setS(() => capMode = v!),
                   decoration: const InputDecoration(hintText: 'طريقة السقف')),
                 const SizedBox(height: 16),
-                const Text('الأيقونة',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                Text('الأيقونة',
+                  style: TextStyle(color: pal.textSecondary, fontSize: 13)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8, runSpacing: 8,
@@ -292,11 +297,11 @@ class ExpensesScreen extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: sel ? AppColors.primaryPink.withOpacity(0.2) : AppColors.cardElevated,
+                          color: sel ? pal.primaryPink.withOpacity(0.2) : pal.cardElevated,
                           borderRadius: BorderRadius.circular(10),
-                          border: sel ? Border.all(color: AppColors.primaryPink) : null),
+                          border: sel ? Border.all(color: pal.primaryPink) : null),
                         child: Icon(_iconFrom(ic),
-                          color: sel ? AppColors.primaryPink : AppColors.textSecondary,
+                          color: sel ? pal.primaryPink : pal.textSecondary,
                           size: 22)));
                   }).toList()),
                 const SizedBox(height: 20),
