@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../providers/app_state.dart';
@@ -20,6 +20,8 @@ class ImportReviewScreen extends StatefulWidget {
 }
 
 class _ImportReviewScreenState extends State<ImportReviewScreen> {
+  // لوحة الألوان الحالية حسب المظهر المختار
+  AppPalette get pal => context.palette;
   final _svc = ExportImportService();
   ImportPreview? _preview;
   Set<String> _selected = {};
@@ -86,7 +88,7 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
       await context.read<ExpenseProvider>().load(context.read<AppState>().payDay);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          backgroundColor: AppColors.success,
+          backgroundColor: pal.success,
           content: Text('استوردت ${result.imported}، تخطيت ${result.skipped}')));
       }
     }
@@ -133,17 +135,17 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.card, borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.primaryBlue.withOpacity(0.15))),
+          color: pal.card, borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: pal.primaryBlue.withOpacity(0.15))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppColors.primaryBlue, size: 32),
+            Icon(icon, color: pal.primaryBlue, size: 32),
             const SizedBox(height: 12),
-            Text(title, style: const TextStyle(color: AppColors.textPrimary,
+            Text(title, style: TextStyle(color: pal.textPrimary,
               fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Text(subtitle, style: const TextStyle(color: AppColors.textSecondary,
+            Text(subtitle, style: TextStyle(color: pal.textSecondary,
               fontSize: 13, height: 1.5)),
             const SizedBox(height: 16),
             GradientButton(label: actionLabel, onPressed: onPressed),
@@ -157,23 +159,23 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
       children: [
         Container(
           width: double.infinity, padding: const EdgeInsets.all(16),
-          color: AppColors.card,
+          color: pal.card,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('من: ${p.memberName}',
-                style: const TextStyle(color: AppColors.textPrimary,
+                style: TextStyle(color: pal.textPrimary,
                   fontSize: 15, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text('صُدّر: ${DateHelper.formatArabic(p.exportedAt)}',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                style: TextStyle(color: pal.textSecondary, fontSize: 12)),
               const SizedBox(height: 12),
               Row(children: [
-                _chip('جديد', p.freshCount, AppColors.success),
+                _chip('جديد', p.freshCount, pal.success),
                 const SizedBox(width: 8),
-                _chip('مكرر', p.duplicateCount, AppColors.textMuted),
+                _chip('مكرر', p.duplicateCount, pal.textMuted),
                 const SizedBox(width: 8),
-                _chip('مشتبه', p.suspectCount, AppColors.warning),
+                _chip('مشتبه', p.suspectCount, pal.warning),
               ]),
             ],
           ),
@@ -193,19 +195,19 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
                     if (v == true) { _selected.add(c.uuid); }
                     else { _selected.remove(c.uuid); }
                   }),
-                  activeColor: AppColors.primaryBlue,
-                  title: Text(c.category, style: const TextStyle(
-                    color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                  activeColor: pal.primaryBlue,
+                  title: Text(c.category, style: TextStyle(
+                    color: pal.textPrimary, fontWeight: FontWeight.w600)),
                   subtitle: Text(
                     '${DateHelper.formatArabic(DateTime.parse(c.date))}'
                     '${c.matchedNote != null ? " · ${c.matchedNote}" : ""}',
-                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                    style: TextStyle(color: pal.textSecondary, fontSize: 12)),
                   secondary: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(CurrencyFormatter.formatShort(c.amount),
-                        style: const TextStyle(color: AppColors.primaryPink,
+                        style: TextStyle(color: pal.primaryPink,
                           fontWeight: FontWeight.w700, fontSize: 14)),
                       _badge(c.status),
                     ],
@@ -235,9 +237,9 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
 
   Widget _badge(ImportStatus s) {
     final (l, c) = switch (s) {
-      ImportStatus.fresh => ('جديد', AppColors.success),
-      ImportStatus.duplicate => ('مكرر', AppColors.textMuted),
-      ImportStatus.suspect => ('مشتبه', AppColors.warning),
+      ImportStatus.fresh => ('جديد', pal.success),
+      ImportStatus.duplicate => ('مكرر', pal.textMuted),
+      ImportStatus.suspect => ('مشتبه', pal.warning),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
