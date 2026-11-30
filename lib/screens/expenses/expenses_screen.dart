@@ -2,31 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_palette.dart';
+import '../../core/utils/category_style.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../models/expense_category.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../shared/widgets/gradient_button.dart';
-
-const _iconOptions = [
-  'restaurant', 'shopping_basket', 'directions_car', 'receipt_long',
-  'home', 'bolt', 'local_fire_department', 'water_drop', 'wifi',
-  'medical_services', 'school', 'movie', 'checkroom', 'more_horiz',
-  'pets', 'sports_esports', 'flight', 'card_giftcard',
-];
-
-IconData _iconFrom(String n) => switch (n) {
-  'restaurant' => Icons.restaurant, 'shopping_basket' => Icons.shopping_basket,
-  'directions_car' => Icons.directions_car, 'receipt_long' => Icons.receipt_long,
-  'home' => Icons.home, 'bolt' => Icons.bolt,
-  'local_fire_department' => Icons.local_fire_department,
-  'water_drop' => Icons.water_drop, 'wifi' => Icons.wifi,
-  'medical_services' => Icons.medical_services, 'school' => Icons.school,
-  'movie' => Icons.movie, 'checkroom' => Icons.checkroom,
-  'pets' => Icons.pets, 'sports_esports' => Icons.sports_esports,
-  'flight' => Icons.flight, 'card_giftcard' => Icons.card_giftcard,
-  _ => Icons.more_horiz,
-};
 
 class ExpensesScreen extends StatelessWidget {
   const ExpensesScreen({super.key});
@@ -82,6 +63,7 @@ class ExpensesScreen extends StatelessWidget {
     final pal = context.palette;
     final exp = context.watch<ExpenseProvider>();
     final cap = exp.capStatuses[c.id];
+    final style = CategoryStyle.ofCategory(c);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -94,10 +76,10 @@ class ExpensesScreen extends StatelessWidget {
                 Container(
                   width: 44, height: 44,
                   decoration: BoxDecoration(
-                    color: pal.primaryPink.withOpacity(0.15),
+                    color: style.color.withOpacity(0.18),
                     borderRadius: BorderRadius.circular(12)),
-                  child: Icon(_iconFrom(c.icon),
-                    color: pal.primaryPink, size: 22)),
+                  child: Icon(style.icon,
+                    color: style.color, size: 22)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -235,6 +217,7 @@ class ExpensesScreen extends StatelessWidget {
     final capCtrl = TextEditingController(text: existing?.cap?.toStringAsFixed(0) ?? '');
     String type = existing?.type ?? 'variable';
     String icon = existing?.icon ?? 'more_horiz';
+    String? colorHex = existing?.color;
     String capMode = existing?.capMode ?? 'manual';
 
     await showModalBottomSheet(
@@ -244,7 +227,13 @@ class ExpensesScreen extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (modalCtx) => StatefulBuilder(
-        builder: (modalCtx, setS) => Padding(
+        builder: (modalCtx, setS) {
+          // اللون المعروض: المختار، أو لون التصنيف الحالي، أو لون الإبراز
+          final Color pick = CategoryStyle.colorFromHex(colorHex) ??
+              (existing != null
+                  ? CategoryStyle.ofCategory(existing).color
+                  : pal.primaryPink);
+          return Padding(
           padding: EdgeInsets.only(left: 20, right: 20, top: 20,
             bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20),
           child: SingleChildScrollView(
@@ -290,19 +279,41 @@ class ExpensesScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8, runSpacing: 8,
-                  children: _iconOptions.map((ic) {
+                  children: kCategoryIconOptions.map((ic) {
                     final sel = icon == ic;
                     return GestureDetector(
                       onTap: () => setS(() => icon = ic),
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: sel ? pal.primaryPink.withOpacity(0.2) : pal.cardElevated,
+                          color: sel ? pick.withOpacity(0.2) : pal.cardElevated,
                           borderRadius: BorderRadius.circular(10),
-                          border: sel ? Border.all(color: pal.primaryPink) : null),
-                        child: Icon(_iconFrom(ic),
-                          color: sel ? pal.primaryPink : pal.textSecondary,
+                          border: sel ? Border.all(color: pick) : null),
+                        child: Icon(categoryIconFrom(ic),
+                          color: sel ? pick : pal.textSecondary,
                           size: 22)));
+                  }).toList()),
+                const SizedBox(height: 16),
+                Text('اللون',
+                  style: TextStyle(color: pal.textSecondary, fontSize: 13)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10, runSpacing: 10,
+                  children: kCategoryColorOptions.map((argb) {
+                    final sel = pick == Color(argb);
+                    return GestureDetector(
+                      onTap: () => setS(() => colorHex = CategoryStyle.hexOf(argb)),
+                      child: Container(
+                        width: 32, height: 32,
+                        decoration: BoxDecoration(
+                          color: Color(argb),
+                          shape: BoxShape.circle,
+                          border: sel
+                              ? Border.all(color: pal.textPrimary, width: 3)
+                              : null),
+                        child: sel
+                            ? const Icon(Icons.check, size: 18, color: Colors.white)
+                            : null));
                   }).toList()),
                 const SizedBox(height: 20),
                 GradientButton(
@@ -314,7 +325,8 @@ class ExpensesScreen extends StatelessWidget {
                     final cp = context.read<CategoryProvider>();
                     if (existing == null) {
                       final id = await cp.addCategory(
-                        name: n, type: type, icon: icon, cap: cap, capMode: capMode);
+                        name: n, type: type, icon: icon, color: colorHex,
+                        cap: cap, capMode: capMode);
                       if (id == -1 && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('الاسم مستخدم')));
@@ -322,8 +334,8 @@ class ExpensesScreen extends StatelessWidget {
                       }
                     } else {
                       final ok = await cp.updateCategory(existing.copyWith(
-                        name: n, type: type, icon: icon, cap: cap,
-                        clearCap: cap == null, capMode: capMode));
+                        name: n, type: type, icon: icon, color: colorHex,
+                        cap: cap, clearCap: cap == null, capMode: capMode));
                       if (!ok && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('الاسم مستخدم')));
@@ -335,7 +347,8 @@ class ExpensesScreen extends StatelessWidget {
               ],
             ),
           ),
-        ),
+        );
+        },
       ),
     );
   }
