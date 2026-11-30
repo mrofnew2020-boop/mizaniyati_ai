@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_palette.dart';
+import '../../core/utils/category_style.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
+import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../shared/widgets/expense_entry_sheet.dart';
 
@@ -106,6 +108,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
   Widget build(BuildContext context) {
     final pal = context.palette;
     final expProvider = context.watch<ExpenseProvider>();
+    final catProvider = context.watch<CategoryProvider>();
     final allExpenses = expProvider.periodExpenses;
     final filtered = _applyFilters(allExpenses);
     final categories = allExpenses
@@ -296,6 +299,11 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                     itemBuilder: (context, index) {
                       final expense = filtered[index];
                       final cash = expense.cashWithdrawn;
+                      final style = CategoryStyle.resolve(
+                        catProvider,
+                        categoryId: expense.categoryId,
+                        fallbackName: expense.categoryNameSnapshot,
+                      );
                       return Dismissible(
                         key: Key('exp_${expense.id}'),
                         direction: DismissDirection.endToStart,
@@ -323,12 +331,12 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                               width: 44,
                               height: 44,
                               decoration: BoxDecoration(
-                                color: pal.primaryPink.withOpacity(0.15),
+                                color: style.color.withOpacity(0.18),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                Icons.receipt_long,
-                                color: pal.primaryPink,
+                                style.icon,
+                                color: style.color,
                                 size: 22,
                               ),
                             ),
