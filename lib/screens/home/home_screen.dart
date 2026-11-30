@@ -31,8 +31,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<AlertItem> _alerts = [];
   bool _initialLoad = true;
-  double? _dailyBudget;
-  int _daysRemaining = 0;
+  DateTime? _firstFixedDate; // يُستخدم فقط في الحساب القديم
 
   // لوحة الألوان الحالية حسب المظهر المختار
   AppPalette get p => context.palette;
@@ -54,29 +53,37 @@ class _HomeScreenState extends State<HomeScreen> {
       context.read<ExpenseProvider>().load(appState.payDay),
     ]);
     
-    await _calculateDailyBudget();
+    _firstFixedDate = await DatabaseHelper.instance.getFirstFixedIncomeDate();
     await _refreshAlerts();
     
     if (mounted) setState(() => _initialLoad = false);
   }
 
-  Future<void> _calculateDailyBudget() async {
-    final income = context.read<IncomeProvider>().periodTotal;
-    final expense = context.read<ExpenseProvider>().periodTotal;
-    final firstFixedDate = await DatabaseHelper.instance.getFirstFixedIncomeDate();
-    
-    if (firstFixedDate != null) {
-      final daysPassed = DateTime.now().difference(firstFixedDate).inDays;
-      int remaining = 30 - daysPassed;
-      if (remaining <= 0) remaining = 1;
-      final net = income - expense;
-      setState(() {
-        _daysRemaining = remaining;
-        _dailyBudget = net / remaining;
-      });
-    } else {
-      setState(() => _dailyBudget = null);
+  /// الميزانية اليومية الآمنة: (صافي الفترة) ÷ (الأيام المتبقية).
+  /// يرجع null إذا تعذّر الحساب (في الوضع القديم عند عدم وجود دخل ثابت).
+  ({double budget, int remaining, int total})? _budgetInfo({
+    required int payDay,
+    required bool untilPeriodEnd,
+    required double income,
+    required double expense,
+  }) {
+    final net = income - expense;
+    if (untilPeriodEnd) {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final (ps, pe) = DateHelper.currentPeriod(payDay);
+      final start = DateTime.utc(ps.year, ps.month, ps.day);
+      final end = DateTime.utc(pe.year, pe.month, pe.day);
+      int remaining = end.difference(today).inDays + 1; // يشمل اليوم الحالي
+      if (remaining < 1) remaining = 1;
+      final total = end.difference(start).inDays + 1;
+      return (budget: net / remaining, remaining: remaining, total: total);
     }
+    final first = _firstFixedDate;
+    if (first == null) return null;
+    int remaining = 30 - DateTime.now().difference(first).inDays;
+    if (remaining <= 0) remaining = 1;
+    return (budget: net / remaining, remaining: remaining, total: 30);
   }
 
   Future<void> _refreshAlerts() async {
@@ -91,6 +98,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final income = context.watch<IncomeProvider>().periodTotal;
     final expense = context.watch<ExpenseProvider>();
     final isManager = appState.isManager;
+    final budgetInfo = _budgetInfo(
+      payDay: appState.payDay,
+      untilPeriodEnd: appState.budgetUntilPeriodEnd,
+      income: income,
+      expense: expense.periodTotal,
+    );
     
     final imagePath = profileProvider.profile?.imagePath;
 
@@ -185,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
-                          if (_dailyBudget != null) ...[
+                          if (budgetInfo != null) ...[
                             const SizedBox(height: 12),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -212,9 +225,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                           Text('الميزانية اليومية الآمنة', style: TextStyle(color: p.textSecondary, fontSize: 11)),
                                           const SizedBox(height: 2),
                                           Text(
-                                            _dailyBudget! < 0 ? 'عجز' : '${CurrencyFormatter.formatShort(_dailyBudget!)} / يوم',
+                                            budgetInfo.budget < 0 ? 'عجز' : '${CurrencyFormatter.formatShort(budgetInfo.budget)} / يوم',
                                             style: TextStyle(
-                                              color: _dailyBudget! < 0 ? p.danger : p.primaryBlue,
+                                              color: budgetInfo.budget < 0 ? p.danger : p.primaryBlue,
                                               fontSize: 16,
                                               fontWeight: FontWeight.w800,
                                             ),
@@ -225,9 +238,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.end,
                                       children: [
-                                        Text('متبقي $_daysRemaining يوماً', style: TextStyle(color: p.textMuted, fontSize: 10)),
+                                        Text('متبقي ${budgetInfo.remaining} يوماً', style: TextStyle(color: p.textMuted, fontSize: 10)),
                                         const SizedBox(height: 2),
-                                        Text('من أصل 30', style: TextStyle(color: p.textMuted, fontSize: 9)),
+                                        Text('من أصل ${budgetInfo.total}', style: TextStyle(color: p.textMuted, fontSize: 9)),
                                       ],
                                     ),
                                   ],
