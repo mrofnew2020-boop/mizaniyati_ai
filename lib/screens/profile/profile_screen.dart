@@ -130,6 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: Icons.check, loading: _saving, onPressed: _save),
             const SizedBox(height: 32),
             _themeTile(),
+            _budgetModeTile(),
             _lockTile(),
             _info(icon: Icons.security, title: 'الخصوصية',
               subtitle: 'كل بياناتك محفوظة محلياً على هذا الجهاز فقط'),
@@ -161,6 +162,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
           : 'أكّد هويتك لإيقاف قفل التطبيق');
     if (!ok) return;
     await appState.setLockEnabled(enable);
+  }
+
+  Widget _budgetModeTile() {
+    final p = context.palette;
+    final appState = context.watch<AppState>();
+    final untilEnd = appState.budgetUntilPeriodEnd;
+    Widget option(String label, String hint, bool selected, VoidCallback onTap) {
+      return GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: p.background,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? p.primaryBlue : p.divider,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(selected ? Icons.check_circle : Icons.circle_outlined,
+                size: 18, color: selected ? p.primaryBlue : p.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label,
+                      style: TextStyle(color: p.textPrimary,
+                        fontSize: 13, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(hint,
+                      style: TextStyle(color: p.textMuted, fontSize: 11)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: p.card,
+        borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.event_available_outlined, color: p.primaryBlue, size: 22),
+              const SizedBox(width: 12),
+              Text('حساب الأيام المتبقية للميزانية اليومية',
+                style: TextStyle(color: p.textPrimary,
+                  fontWeight: FontWeight.w600, fontSize: 14)),
+            ],
+          ),
+          option('حتى نهاية الفترة الحالية',
+            'من اليوم حتى آخر يوم في فترة الراتب الحالية',
+            untilEnd, () => appState.setBudgetUntilPeriodEnd(true)),
+          option('الطريقة السابقة',
+            '30 يوماً من تاريخ أول دخل ثابت سُجّل',
+            !untilEnd, () => appState.setBudgetUntilPeriodEnd(false)),
+        ],
+      ),
+    );
   }
 
   Widget _themeTile() {
