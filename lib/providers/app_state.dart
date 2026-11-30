@@ -14,6 +14,7 @@ class AppState extends ChangeNotifier {
   bool _lockEnabled = false; // قفل التطبيق بالبصمة/رمز الجهاز
   DateTime? _lastBackupAt;
   bool _lightTheme = false; // false = المظهر الافتراضي، true = المظهر المشرق
+  bool _budgetUntilPeriodEnd = true; // true = الأيام المتبقية حتى نهاية الفترة الحالية
 
   bool get ready => _ready;
   String? get role => _role;
@@ -27,6 +28,7 @@ class AppState extends ChangeNotifier {
   bool get lockEnabled => _lockEnabled;
   DateTime? get lastBackupAt => _lastBackupAt;
   bool get isLightTheme => _lightTheme;
+  bool get budgetUntilPeriodEnd => _budgetUntilPeriodEnd;
 
   Future<void> _load() async {
     _role = _prefs.getString('role');
@@ -37,6 +39,7 @@ class AppState extends ChangeNotifier {
     _pin = (savedPin == null || savedPin == '1234') ? null : savedPin;
     _lockEnabled = _prefs.getBool('app_lock_enabled') ?? false;
     _lightTheme = _prefs.getString('theme_mode') == 'light';
+    _budgetUntilPeriodEnd = _prefs.getBool('budget_until_period_end') ?? true;
     _lastBackupAt = DateTime.tryParse(
         _prefs.getString(NotificationService.lastBackupKey) ?? '');
     _ready = true;
@@ -79,6 +82,13 @@ class AppState extends ChangeNotifier {
     _lightTheme = value;
     notifyListeners();
     await _prefs.setString('theme_mode', value ? 'light' : 'dark');
+  }
+
+  /// طريقة حساب الأيام المتبقية للميزانية اليومية الآمنة.
+  Future<void> setBudgetUntilPeriodEnd(bool value) async {
+    _budgetUntilPeriodEnd = value;
+    notifyListeners();
+    await _prefs.setBool('budget_until_period_end', value);
   }
 
   /// يُستدعى بعد حفظ نسخة احتياطية بنجاح.
