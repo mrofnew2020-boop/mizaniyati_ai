@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_palette.dart';
+import '../../core/utils/category_style.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
@@ -152,6 +153,11 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
   }
 
   Widget _expenseTile(Expense e) {
+    final style = CategoryStyle.resolve(
+      context.read<CategoryProvider>(),
+      categoryId: e.categoryId,
+      fallbackName: e.categoryNameSnapshot,
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
@@ -165,9 +171,9 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
           Container(
             width: 42, height: 42,
             decoration: BoxDecoration(
-              color: pal.primaryPink.withOpacity(0.15),
+              color: style.color.withOpacity(0.18),
               borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.receipt_long, color: pal.primaryPink, size: 20),
+            child: Icon(style.icon, color: style.color, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
