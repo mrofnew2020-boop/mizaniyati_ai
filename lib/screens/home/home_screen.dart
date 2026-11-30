@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/glass.dart';
 import '../../core/db/database_helper.dart';
+import '../../core/utils/category_style.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
@@ -21,6 +22,7 @@ import '../shared/widgets/app_drawer.dart';
 import '../shared/widgets/expense_entry_sheet.dart';
 import '../shared/widgets/glass_bottom_nav.dart';
 import 'widgets/balance_ring.dart';
+import 'widgets/spending_trend_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -251,6 +253,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    const SpendingTrendCard(),
                     if (_alerts.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       Text('التنبيهات', style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
@@ -342,6 +346,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _expenseTile(Expense e) {
+    final style = CategoryStyle.resolve(
+      context.read<CategoryProvider>(),
+      categoryId: e.categoryId,
+      fallbackName: e.categoryNameSnapshot,
+    );
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
       radius: 14,
@@ -351,9 +360,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Container(
             width: 42, height: 42,
             decoration: BoxDecoration(
-              color: p.primaryBlue.withOpacity(0.15),
+              color: style.color.withOpacity(0.18),
               borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.receipt_long, color: p.primaryBlue, size: 20),
+            child: Icon(style.icon, color: style.color, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
