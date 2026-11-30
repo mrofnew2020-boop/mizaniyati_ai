@@ -240,7 +240,7 @@ class _ExpenseHistoryScreenState extends State<ExpenseHistoryScreen> {
                                 child: Text(
                                   _dateRange == null
                                       ? 'التاريخ'
-                                      : '${DateHelper.formatArabic(_dateRange!.start.toIso8601String())} - ${DateHelper.formatArabic(_dateRange!.end.toIso8601String())}',
+                                      : '${DateHelper.formatArabic(_dateRange!.start)} - ${DateHelper.formatArabic(_dateRange!.end)}',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: _dateRange == null
