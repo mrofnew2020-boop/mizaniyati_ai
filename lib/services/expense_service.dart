@@ -61,4 +61,46 @@ class ExpenseService {
     );
     return rows.map(Expense.fromMap).toList();
   }
+
+  /// يقترح تصنيفاً لملاحظة مكتوبة: التصنيف الأكثر استخداماً مع مصروفات
+  /// سابقة احتوت ملاحظاتها النص المكتوب. يرجع null إذا لم يجد.
+  Future<int?> suggestCategoryId(String note) async {
+    final n = note.trim();
+    if (n.length < 2) return null;
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      'SELECT e.category_id AS cid FROM expenses e '
+      'JOIN expense_categories c ON c.id = e.category_id '
+      'WHERE c.is_archived = 0 AND e.note IS NOT NULL AND instr(e.note, ?) > 0 '
+      'GROUP BY e.category_id ORDER BY COUNT(*) DESC, MAX(e.date) DESC LIMIT 1',
+      [n],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['cid'] as int?;
+  }
+
+  /// أكثر المبالغ استخداماً في تصنيف معيّن (للمبالغ السريعة).
+  Future<List<double>> frequentAmounts(int categoryId, {int limit = 4}) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      'SELECT amount FROM expenses WHERE category_id = ? '
+      'GROUP BY amount ORDER BY COUNT(*) DESC, MAX(date) DESC LIMIT ?',
+      [categoryId, limit],
+    );
+    return rows.map((r) => (r['amount'] as num).toDouble()).toList();
+  }
+}
+
+class CapStatus {
+  final bool exceeded;
+  final double cap;
+  final double currentTotal;
+  final double ratio;
+
+  const CapStatus({
+    required this.exceeded,
+    required this.cap,
+    required this.currentTotal,
+    required this.ratio,
+  });
 }
