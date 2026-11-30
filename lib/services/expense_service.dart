@@ -3,6 +3,10 @@ import '../core/utils/date_helper.dart';
 import '../core/utils/uuid_gen.dart';
 import '../models/expense.dart';
 
+// CapStatus معرَّف في models/cap_status.dart، ونعيد تصديره هنا حتى لا
+// تنكسر الملفات التي تستورده من هذا الملف.
+export '../models/cap_status.dart';
+
 class ExpenseService {
   final _db = DatabaseHelper.instance;
 
@@ -89,18 +93,4 @@ class ExpenseService {
     );
     return rows.map((r) => (r['amount'] as num).toDouble()).toList();
   }
-}
-
-class CapStatus {
-  final bool exceeded;
-  final double cap;
-  final double currentTotal;
-  final double ratio;
-
-  const CapStatus({
-    required this.exceeded,
-    required this.cap,
-    required this.currentTotal,
-    required this.ratio,
-  });
 }
