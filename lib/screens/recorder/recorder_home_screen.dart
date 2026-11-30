@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -15,7 +16,6 @@ import '../shared/widgets/expense_entry_sheet.dart';
 
 class RecorderHomeScreen extends StatefulWidget {
   const RecorderHomeScreen({super.key});
-
   @override
   State<RecorderHomeScreen> createState() => _RecorderHomeScreenState();
 }
@@ -23,6 +23,7 @@ class RecorderHomeScreen extends StatefulWidget {
 class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
   bool _initialLoad = true;
 
+  // لوحة الألوان الحالية حسب المظهر المختار
   AppPalette get pal => context.palette;
 
   @override
@@ -33,61 +34,33 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
 
   Future<void> _loadAll() async {
     final appState = context.read<AppState>();
-
     await Future.wait([
       context.read<CategoryProvider>().load(),
       context.read<ExpenseProvider>().load(appState.payDay),
     ]);
-
-    if (mounted) {
-      setState(() => _initialLoad = false);
-    }
+    if (mounted) setState(() => _initialLoad = false);
   }
 
   Future<void> _exportMyExpenses() async {
     final appState = context.read<AppState>();
     final (start, end) = DateHelper.currentPeriod(appState.payDay);
-
     final file = await ExportImportService().exportPeriod(
       memberName: appState.userName,
       start: start,
       end: end,
       roleHint: appState.role,
     );
-
     if (mounted) {
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'تصدير مصروفاتي',
-      );
-    }
-  }
-
-  Future<void> _showQuickAdd() async {
-    final appState = context.read<AppState>();
-
-    await ExpenseEntrySheet.show(
-      context,
-      memberName: appState.userName,
-    );
-
-    if (mounted) {
-      await _loadAll();
+      await Share.shareXFiles([XFile(file.path)], subject: 'تصدير مصروفاتي');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
     final expense = context.watch<ExpenseProvider>();
-    final today = DateHelper.toDbDate(DateTime.now());
-
-    final todayExpenses =
-        expense.recentExpenses.where((item) => item.date == today).toList();
-
-    final todayTotal = todayExpenses.fold<double>(
-      0,
-      (sum, item) => sum + item.amount,
-    );
+    final todayExpenses = expense.recentExpenses.where((e) => e.date == DateHelper.toDbDate(DateTime.now())).toList();
+    final todayTotal = todayExpenses.fold<double>(0, (sum, e) => sum + e.amount);
 
     return Scaffold(
       drawer: const AppDrawer(),
@@ -112,6 +85,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // بطاقة مصروفات اليوم
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(24),
@@ -122,9 +96,7 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: pal.primaryPink.withOpacity(0.3),
-                        ),
+                        border: Border.all(color: pal.primaryPink.withOpacity(0.3)),
                         boxShadow: [
                           BoxShadow(
                             color: pal.primaryPink.withOpacity(0.1),
@@ -135,13 +107,8 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                       child: Column(
                         children: [
-                          Text(
-                            'إجمالي مصروفات اليوم',
-                            style: TextStyle(
-                              color: pal.textSecondary,
-                              fontSize: 14,
-                            ),
-                          ),
+                          Text('إجمالي مصروفات اليوم',
+                            style: TextStyle(color: pal.textSecondary, fontSize: 14)),
                           const SizedBox(height: 8),
                           Text(
                             CurrencyFormatter.formatShort(todayTotal),
@@ -155,106 +122,78 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    Text(
-                      'مصروفات اليوم',
-                      style: TextStyle(
-                        color: pal.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    Text('مصروفات اليوم',
+                      style: TextStyle(color: pal.textPrimary,
+                        fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 10),
                     if (todayExpenses.isEmpty)
-                      const Center(
+                      Center(
                         child: Padding(
                           padding: EdgeInsets.all(32),
-                          child: Text('لم تسجل أي مصروف اليوم'),
+                          child: Text('لم تسجل أي مصروف اليوم',
+                            style: TextStyle(color: pal.textSecondary)),
                         ),
                       )
                     else
-                      ...todayExpenses.map(_expenseTile),
+                      ...todayExpenses.map((e) => _expenseTile(e)),
                     const SizedBox(height: 80),
                   ],
                 ),
               ),
             ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showQuickAdd,
+        onPressed: () => _showQuickAdd(context),
         backgroundColor: pal.primaryPink,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text(
-          'مصروف جديد',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        label: const Text('مصروف جديد',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
       ),
     );
   }
 
-  Widget _expenseTile(Expense expense) {
+  Widget _expenseTile(Expense e) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: pal.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: pal.isLight
-              ? pal.divider
-              : Colors.white.withOpacity(0.05),
-        ),
+        border: Border.all(color: pal.isLight ? pal.divider : Colors.white.withOpacity(0.05)),
       ),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 42, height: 42,
             decoration: BoxDecoration(
               color: pal.primaryPink.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.receipt_long,
-              color: pal.primaryPink,
-              size: 20,
-            ),
+              borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.receipt_long, color: pal.primaryPink, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  expense.categoryNameSnapshot,
-                  style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (expense.note != null && expense.note!.isNotEmpty)
-                  Text(
-                    expense.note!,
-                    style: TextStyle(
-                      color: pal.textMuted,
-                      fontSize: 11,
-                    ),
-                  ),
+                Text(e.categoryNameSnapshot,
+                  style: TextStyle(color: pal.textPrimary,
+                    fontSize: 14, fontWeight: FontWeight.w600)),
+                if (e.note != null && e.note!.isNotEmpty)
+                  Text(e.note!, style: TextStyle(color: pal.textMuted, fontSize: 11)),
               ],
             ),
           ),
-          Text(
-            CurrencyFormatter.formatShort(expense.amount),
-            style: TextStyle(
-              color: pal.primaryPink,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text(CurrencyFormatter.formatShort(e.amount),
+            style: TextStyle(color: pal.primaryPink,
+              fontSize: 14, fontWeight: FontWeight.w700)),
         ],
       ),
     );
+  }
+
+  // النموذج المشترك نفسه المستخدم عند المدير (بدون خانات النقدية والمحافظ)
+  Future<void> _showQuickAdd(BuildContext context) async {
+    final result = await ExpenseEntrySheet.show(context);
+    if (result == null || !mounted) return;
+    await _loadAll(); // تحديث القائمة بعد الإضافة
   }
 }
