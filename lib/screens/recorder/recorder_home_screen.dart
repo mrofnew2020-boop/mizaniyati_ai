@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -12,9 +11,11 @@ import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../services/export_import_service.dart';
 import '../shared/widgets/app_drawer.dart';
+import '../shared/widgets/expense_entry_sheet.dart';
 
 class RecorderHomeScreen extends StatefulWidget {
   const RecorderHomeScreen({super.key});
+
   @override
   State<RecorderHomeScreen> createState() => _RecorderHomeScreenState();
 }
@@ -22,7 +23,6 @@ class RecorderHomeScreen extends StatefulWidget {
 class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
   bool _initialLoad = true;
 
-  // لوحة الألوان الحالية حسب المظهر المختار
   AppPalette get pal => context.palette;
 
   @override
@@ -33,33 +33,61 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
 
   Future<void> _loadAll() async {
     final appState = context.read<AppState>();
+
     await Future.wait([
       context.read<CategoryProvider>().load(),
       context.read<ExpenseProvider>().load(appState.payDay),
     ]);
-    if (mounted) setState(() => _initialLoad = false);
+
+    if (mounted) {
+      setState(() => _initialLoad = false);
+    }
   }
 
   Future<void> _exportMyExpenses() async {
     final appState = context.read<AppState>();
     final (start, end) = DateHelper.currentPeriod(appState.payDay);
+
     final file = await ExportImportService().exportPeriod(
       memberName: appState.userName,
       start: start,
       end: end,
       roleHint: appState.role,
     );
+
     if (mounted) {
-      await Share.shareXFiles([XFile(file.path)], subject: 'تصدير مصروفاتي');
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'تصدير مصروفاتي',
+      );
+    }
+  }
+
+  Future<void> _showQuickAdd() async {
+    final appState = context.read<AppState>();
+
+    await ExpenseEntrySheet.show(
+      context,
+      memberName: appState.userName,
+    );
+
+    if (mounted) {
+      await _loadAll();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
     final expense = context.watch<ExpenseProvider>();
-    final todayExpenses = expense.recentExpenses.where((e) => e.date == DateHelper.toDbDate(DateTime.now())).toList();
-    final todayTotal = todayExpenses.fold<double>(0, (sum, e) => sum + e.amount);
+    final today = DateHelper.toDbDate(DateTime.now());
+
+    final todayExpenses =
+        expense.recentExpenses.where((item) => item.date == today).toList();
+
+    final todayTotal = todayExpenses.fold<double>(
+      0,
+      (sum, item) => sum + item.amount,
+    );
 
     return Scaffold(
       drawer: const AppDrawer(),
@@ -84,7 +112,6 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // بطاقة مصروفات اليوم
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(24),
@@ -95,7 +122,9 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: pal.primaryPink.withOpacity(0.3)),
+                        border: Border.all(
+                          color: pal.primaryPink.withOpacity(0.3),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: pal.primaryPink.withOpacity(0.1),
@@ -106,8 +135,13 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                       child: Column(
                         children: [
-                          Text('إجمالي مصروفات اليوم',
-                            style: TextStyle(color: pal.textSecondary, fontSize: 14)),
+                          Text(
+                            'إجمالي مصروفات اليوم',
+                            style: TextStyle(
+                              color: pal.textSecondary,
+                              fontSize: 14,
+                            ),
+                          ),
                           const SizedBox(height: 8),
                           Text(
                             CurrencyFormatter.formatShort(todayTotal),
@@ -121,152 +155,105 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    Text('مصروفات اليوم',
-                      style: TextStyle(color: pal.textPrimary,
-                        fontSize: 16, fontWeight: FontWeight.w700)),
+                    Text(
+                      'مصروفات اليوم',
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 10),
                     if (todayExpenses.isEmpty)
-                      Center(
+                      const Center(
                         child: Padding(
                           padding: EdgeInsets.all(32),
-                          child: Text('لم تسجل أي مصروف اليوم',
-                            style: TextStyle(color: pal.textSecondary)),
+                          child: Text('لم تسجل أي مصروف اليوم'),
                         ),
                       )
                     else
-                      ...todayExpenses.map((e) => _expenseTile(e)),
+                      ...todayExpenses.map(_expenseTile),
                     const SizedBox(height: 80),
                   ],
                 ),
               ),
             ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showQuickAdd(context),
+        onPressed: _showQuickAdd,
         backgroundColor: pal.primaryPink,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('مصروف جديد',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        label: const Text(
+          'مصروف جديد',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
 
-  Widget _expenseTile(Expense e) {
+  Widget _expenseTile(Expense expense) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: pal.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: pal.isLight ? pal.divider : Colors.white.withOpacity(0.05)),
+        border: Border.all(
+          color: pal.isLight
+              ? pal.divider
+              : Colors.white.withOpacity(0.05),
+        ),
       ),
       child: Row(
         children: [
           Container(
-            width: 42, height: 42,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               color: pal.primaryPink.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.receipt_long, color: pal.primaryPink, size: 20),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.receipt_long,
+              color: pal.primaryPink,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.categoryNameSnapshot,
-                  style: TextStyle(color: pal.textPrimary,
-                    fontSize: 14, fontWeight: FontWeight.w600)),
-                if (e.note != null && e.note!.isNotEmpty)
-                  Text(e.note!, style: TextStyle(color: pal.textMuted, fontSize: 11)),
+                Text(
+                  expense.categoryNameSnapshot,
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (expense.note != null && expense.note!.isNotEmpty)
+                  Text(
+                    expense.note!,
+                    style: TextStyle(
+                      color: pal.textMuted,
+                      fontSize: 11,
+                    ),
+                  ),
               ],
             ),
           ),
-          Text(CurrencyFormatter.formatShort(e.amount),
-            style: TextStyle(color: pal.primaryPink,
-              fontSize: 14, fontWeight: FontWeight.w700)),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showQuickAdd(BuildContext context) async {
-    final cats = context.read<CategoryProvider>().categories;
-    if (cats.isEmpty) return;
-    int? selectedCatId = cats.first.id;
-    final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: pal.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (modalCtx) => StatefulBuilder(
-        builder: (modalCtx, setModal) => Padding(
-          padding: EdgeInsets.only(
-            left: 20, right: 20, top: 20,
-            bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('إضافة مصروف',
-                style: TextStyle(color: pal.textPrimary,
-                  fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                value: selectedCatId,
-                dropdownColor: pal.cardElevated,
-                items: cats.map((c) => DropdownMenuItem(
-                  value: c.id, child: Text(c.name))).toList(),
-                onChanged: (v) => setModal(() => selectedCatId = v),
-                decoration: const InputDecoration(
-                  hintText: 'التصنيف', prefixIcon: Icon(Icons.category_outlined)),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final amount = double.tryParse(amountCtrl.text.trim());
-                    if (amount == null || amount <= 0) return;
-                    final cat = cats.firstWhere((c) => c.id == selectedCatId);
-                    
-                    await context.read<ExpenseProvider>().addExpense(
-                      categoryId: cat.id!, 
-                      categoryName: cat.name,
-                      amount: amount, 
-                      date: DateTime.now(),
-                      note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
-                      memberName: context.read<AppState>().userName);
-                      
-                    if (!modalCtx.mounted) return;
-                    Navigator.pop(modalCtx);
-                    if (mounted) {
-                      await _loadAll(); // تحديث القائمة بعد الإضافة
-                    }
-                  },
-                  child: const Text('حفظ'),
-                ),
-              ),
-            ],
+          Text(
+            CurrencyFormatter.formatShort(expense.amount),
+            style: TextStyle(
+              color: pal.primaryPink,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
