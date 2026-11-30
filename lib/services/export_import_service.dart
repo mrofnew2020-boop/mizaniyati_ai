@@ -162,6 +162,7 @@ class ExportImportService {
         await db.transaction((txn) async {
           // مسح البيانات القديمة (لتفادي التعارض)
           await txn.delete('expense_wallet_balances');
+          await txn.delete('wallet_balance_entries');
           await txn.delete('expenses');
           await txn.delete('wallets');
           await txn.delete('inventories');
@@ -198,6 +199,10 @@ class ExportImportService {
           for (final row in ((map['expense_wallet_balances'] as List?) ?? const [])) {
             await txn.insert(
                 'expense_wallet_balances', Map<String, dynamic>.from(row));
+          }
+          for (final row in ((map['wallet_balance_entries'] as List?) ?? const [])) {
+            await txn.insert(
+                'wallet_balance_entries', Map<String, dynamic>.from(row));
           }
           // الجرد: النسخ القديمة لا تحتوي هذا المفتاح، فنتعامل معه كقائمة فارغة
           for (final row in ((map['inventories'] as List?) ?? const [])) {
