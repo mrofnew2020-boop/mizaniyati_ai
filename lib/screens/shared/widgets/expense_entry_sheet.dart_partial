@@ -1,0 +1,25 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/theme/app_palette.dart';
+import '../../../core/utils/date_helper.dart';
+import '../../../models/cap_status.dart';
+import '../../../models/expense.dart';
+import '../../../models/expense_category.dart';
+import '../../../models/wallet.dart';
+import '../../../providers/app_state.dart';
+import '../../../providers/category_provider.dart';
+import '../../../providers/expense_provider.dart';
+import '../../../services/expense_category_suggester.dart';
+import '../../../services/wallet_service.dart';
+
+class ExpenseSaveResult {
+  final CapStatus? status;
+  final String categoryName;
+
+  const ExpenseSaveResult({
+    required this.status,
+    required this.categoryName,
+  });
+}

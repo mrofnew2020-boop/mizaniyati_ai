@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
+import '../models/cap_status.dart';
 import '../models/expense.dart';
 import '../services/category_service.dart';
 import '../services/expense_service.dart';
@@ -40,8 +41,11 @@ class ExpenseProvider extends ChangeNotifier {
       if (c.hasCap && c.id != null) {
         final total = _categoryTotals[c.id!] ?? 0;
         _capStatuses[c.id!] = CapStatus(
-          exceeded: total > c.cap!, cap: c.cap!,
-          currentTotal: total, ratio: c.cap! > 0 ? total / c.cap! : 0);
+          exceeded: total > c.cap!,
+          cap: c.cap!,
+          currentTotal: total,
+          ratio: c.cap! > 0 ? total / c.cap! : 0,
+        );
       }
     }
     _loading = false;
@@ -59,9 +63,14 @@ class ExpenseProvider extends ChangeNotifier {
     Map<int, double>? walletBalances,
   }) async {
     final id = await _service.addExpense(
-      categoryId: categoryId, categoryName: categoryName,
-      amount: amount, date: date, note: note, memberName: memberName,
-      cashWithdrawn: cashWithdrawn);
+      categoryId: categoryId,
+      categoryName: categoryName,
+      amount: amount,
+      date: date,
+      note: note,
+      memberName: memberName,
+      cashWithdrawn: cashWithdrawn,
+    );
     if (walletBalances != null && walletBalances.isNotEmpty) {
       await WalletService().saveBalances(id, walletBalances);
     }
@@ -74,8 +83,10 @@ class ExpenseProvider extends ChangeNotifier {
     await load(_payDay);
   }
 
-  Future<void> updateExpense(Expense e,
-      {Map<int, double>? walletBalances}) async {
+  Future<void> updateExpense(
+    Expense e, {
+    Map<int, double>? walletBalances,
+  }) async {
     await _service.updateExpense(e);
     if (walletBalances != null && e.id != null) {
       await WalletService().saveBalances(e.id!, walletBalances);
