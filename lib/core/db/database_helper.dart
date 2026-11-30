@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -35,6 +35,10 @@ class DatabaseHelper {
       // النقدية والمحافظ: عمود جديد + جدولان، دون المساس بالبيانات الحالية
       await db.execute('ALTER TABLE expenses ADD COLUMN cash_withdrawn REAL');
       await _createWalletTables(db);
+    }
+    if (oldVersion < 4) {
+      // أرصدة المحافظ المسجَّلة يدوياً (بدون مصروف)
+      await _createWalletBalanceEntriesTable(db);
     }
   }
 
@@ -79,6 +83,25 @@ class DatabaseHelper {
             await db.rawQuery('SELECT COUNT(*) FROM wallets')) ??
         0;
     if (count == 0) await seedDefaultWallets(db);
+  }
+
+  // date = تاريخ اللقطة الفعلي (بداية اليوم تُحفظ بتاريخ اليوم السابق)
+  // entry_day = اليوم الذي كان معروضاً في الشاشة وقت التسجيل
+  Future<void> _createWalletBalanceEntriesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS wallet_balance_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        wallet_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        entry_day TEXT NOT NULL,
+        is_opening INTEGER NOT NULL DEFAULT 0,
+        balance REAL NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_wbe_wallet_date ON wallet_balance_entries(wallet_id, date)');
   }
 
   Future<void> _createInventoriesTable(Database db) async {
@@ -188,6 +211,7 @@ class DatabaseHelper {
 
     await _createInventoriesTable(db);
     await _createWalletTables(db);
+    await _createWalletBalanceEntriesTable(db);
 
     final now = DateTime.now().toIso8601String();
     for (int i = 0; i < AppConstants.defaultCategories.length; i++) {
@@ -386,6 +410,7 @@ class DatabaseHelper {
       'inventories': await db.query('inventories'),
       'wallets': await db.query('wallets'),
       'expense_wallet_balances': await db.query('expense_wallet_balances'),
+      'wallet_balance_entries': await db.query('wallet_balance_entries'),
       'backup_date': DateTime.now().toIso8601String(),
     };
   }
