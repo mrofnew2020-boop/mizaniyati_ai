@@ -37,9 +37,16 @@ class CategoryProvider extends ChangeNotifier {
     String? color,
     double? cap,
     String capMode = 'manual',
+    String paceMode = 'pace',
   }) async {
     final id = await _service.addCategory(
-      name: name, type: type, icon: icon, color: color, cap: cap, capMode: capMode);
+      name: name,
+      type: type,
+      icon: icon,
+      color: color,
+      cap: cap,
+      capMode: capMode,
+      paceMode: paceMode);
     if (id > 0) await load();
     return id;
   }
