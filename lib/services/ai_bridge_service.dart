@@ -15,7 +15,7 @@ class AiBridgeService {
   Future<bool> openApp(String package) async {
     try {
       final uri = Uri.parse('https://play.google.com/store/apps/details?id=$package');
-      return launchUrl(uri, mode: LaunchMode.externalApplication);
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       return false;
     }
