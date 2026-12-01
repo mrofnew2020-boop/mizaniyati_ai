@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -39,6 +39,11 @@ class DatabaseHelper {
     if (oldVersion < 4) {
       // أرصدة المحافظ المسجَّلة يدوياً (بدون مصروف)
       await _createWalletBalanceEntriesTable(db);
+    }
+    if (oldVersion < 5) {
+      // طريقة احتساب التوقع لكل تصنيف متغير؛ القيم القديمة تبدأ بالوضع الافتراضي.
+      await db.execute(
+          "ALTER TABLE expense_categories ADD COLUMN pace_mode TEXT NOT NULL DEFAULT 'recurring'");
     }
   }
 
@@ -173,6 +178,7 @@ class DatabaseHelper {
         color TEXT,
         cap REAL,
         cap_mode TEXT DEFAULT 'manual',
+        pace_mode TEXT NOT NULL DEFAULT 'recurring',
         is_archived INTEGER DEFAULT 0,
         sort_order INTEGER DEFAULT 0,
         created_at TEXT NOT NULL
@@ -333,6 +339,40 @@ class DatabaseHelper {
     return map;
   }
 
+  /// يعيد مبالغ آخر الفترات المالية المكتملة قبل الفترة الحالية.
+  /// تُدرج الفترات التي لم يحدث فيها إنفاق بقيمة صفر ولا تدخل الفترة الحالية.
+  Future<Map<int, List<double>>> getCategoryTotalsForLastCompletedPeriods({
+    required int payDay,
+    required DateTime currentPeriodStart,
+    int periodsCount = 3,
+  }) async {
+    final db = await database;
+    final ids = await db.query('expense_categories', columns: ['id']);
+    final result = <int, List<double>>{
+      for (final row in ids) (row['id'] as int): <double>[],
+    };
+
+    var periodEnd = DateTime(currentPeriodStart.year, currentPeriodStart.month, currentPeriodStart.day)
+        .subtract(const Duration(days: 1));
+    for (var period = 0; period < periodsCount; period++) {
+      final periodStart = DateHelper.periodStart(payDay, ref: periodEnd);
+      final rows = await db.rawQuery(
+        'SELECT category_id, SUM(amount) AS total FROM expenses '
+        'WHERE date >= ? AND date <= ? AND category_id IS NOT NULL GROUP BY category_id',
+        [DateHelper.toDbDate(periodStart), DateHelper.toDbDate(periodEnd)],
+      );
+      final totals = <int, double>{};
+      for (final row in rows) {
+        final id = row['category_id'] as int?;
+        if (id != null) totals[id] = (row['total'] as num?)?.toDouble() ?? 0;
+      }
+      for (final entry in result.entries) {
+        entry.value.add(totals[entry.key] ?? 0);
+      }
+      periodEnd = periodStart.subtract(const Duration(days: 1));
+    }
+    return result;
+  }
   Future<bool> expenseUuidExists(String uuid) async {
     final db = await database;
     final r = await db.query('expenses',
