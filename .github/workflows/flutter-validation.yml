@@ -23,6 +23,8 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Run tests
         run: flutter test
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name=mizaniyati_ai .
       - name: Build debug APK
         run: flutter build apk --debug
       - name: Upload debug APK artifact
