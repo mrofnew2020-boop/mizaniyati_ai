@@ -361,8 +361,8 @@ class DatabaseHelper {
     for (var period = 0; period < periodsCount; period++) {
       final periodStart = DateHelper.periodStart(payDay, ref: periodEnd);
       final rows = await db.rawQuery(
-        'SELECT category_id, COUNT(*) AS expense_count, SUM(amount) AS total '
-        'FROM expenses WHERE date >= ? AND date <= ? '
+        'SELECT category_id, SUM(amount) AS total FROM expenses '
+        'WHERE date >= ? AND date <= ? '
         'AND category_id IS NOT NULL GROUP BY category_id',
         [DateHelper.toDbDate(periodStart), DateHelper.toDbDate(periodEnd)],
       );
