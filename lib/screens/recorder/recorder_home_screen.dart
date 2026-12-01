@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/category_style.dart';
@@ -58,7 +57,6 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
     final expense = context.watch<ExpenseProvider>();
     final todayExpenses = expense.recentExpenses.where((e) => e.date == DateHelper.toDbDate(DateTime.now())).toList();
     final todayTotal = todayExpenses.fold<double>(0, (sum, e) => sum + e.amount);
