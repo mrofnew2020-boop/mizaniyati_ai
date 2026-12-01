@@ -135,7 +135,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
                 children: [
                   Expanded(child: _miniStat('صُرف حتى الآن', CurrencyFormatter.formatShort(pace.actualSoFar), pal.primaryBlue)),
                   const SizedBox(width: 8),
-                  Expanded(child: _miniStat('المعدل اليومي', CurrencyFormatter.formatShort(pace.dailyRate), pal.warning)),
+                  Expanded(child: _miniStat('معدل المتكرر اليومي', CurrencyFormatter.formatShort(pace.dailyRate), pal.warning)),
                   const SizedBox(width: 8),
                   Expanded(child: _miniStat('أيام متبقية', '${pace.remainingDays}', pal.primaryPink)),
                 ],
