@@ -35,6 +35,7 @@ class CategoryService {
     String? color,
     double? cap,
     String capMode = 'manual',
+    String paceMode = 'pace',
   }) async {
     final db = await _db.database;
     if (await getByName(name) != null) return -1;
@@ -46,6 +47,7 @@ class CategoryService {
       'color': color,
       'cap': cap,
       'cap_mode': capMode,
+      'pace_mode': paceMode,
       'is_archived': 0,
       'sort_order': 999,
       'created_at': now,
