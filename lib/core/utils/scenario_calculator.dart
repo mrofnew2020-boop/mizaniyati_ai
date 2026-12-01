@@ -53,6 +53,15 @@ class PaceRow {
   final double actual; // الفعلي حتى اليوم
   final double projected; // المتوقع في نهاية الفترة
 
+  /// طريقة الاحتساب: fixed / pace / once / irregular / other
+  final String mode;
+
+  /// متوسط الفترات السابقة (للتصنيف غير المنتظم فقط)
+  final double? history;
+
+  /// تصنيف غير منتظم بلا فترات سابقة كافية، فيُحتسب الفعلي فقط
+  final bool noHistory;
+
   const PaceRow({
     required this.name,
     required this.isFixed,
@@ -60,6 +69,9 @@ class PaceRow {
     required this.cap,
     required this.actual,
     required this.projected,
+    this.mode = 'pace',
+    this.history,
+    this.noHistory = false,
   });
 
   bool get hasCap => cap != null;
@@ -162,9 +174,14 @@ class ScenarioCalculator {
   }
 
   /// سيناريو «حسب وتيرتك»:
-  /// - التصنيفات المتغيرة: الفعلي حتى اليوم مُمدَّد بمعدله اليومي إلى نهاية الفترة.
   /// - التصنيفات الثابتة: السقف إن وُجد (أو الفعلي إن تجاوزه)، فهي لا تتناسب مع الزمن.
+  /// - التصنيفات المتغيرة بحسب «نوع الاحتساب»:
+  ///   • pace (يتكرر بوتيرة): الفعلي حتى اليوم مُمدَّد بمعدله اليومي إلى نهاية الفترة.
+  ///   • once (مرة واحدة): الفعلي كما هو، بلا تمديد.
+  ///   • irregular (غير منتظم): الأكبر بين الفعلي ومتوسط الفترات السابقة.
+  ///     وإن لم توجد فترات سابقة يُحتسب الفعلي فقط.
   /// - ما تبقى (مؤرشف/محذوف/بلا تصنيف): الفعلي كما هو.
+  /// التصنيفان once وirregular لا يدخلان في المعدل اليومي.
   static PaceResult computePace({
     required List<ExpenseCategory> categories,
     required Map<int, double> categoryTotals,
@@ -172,6 +189,8 @@ class ScenarioCalculator {
     required DateTime periodStart,
     required DateTime periodEnd,
     required DateTime today,
+    Map<int, double> historyAvg = const {},
+    int historyPeriods = 0,
   }) {
     // نحسب بتواريخ UTC حتى لا يتأثر عدد الأيام بتغيير التوقيت الصيفي
     final start = DateTime.utc(periodStart.year, periodStart.month, periodStart.day);
@@ -197,13 +216,32 @@ class ScenarioCalculator {
       final cap = cat.hasCap ? cat.cap : null;
 
       double projected;
+      String mode;
+      double? history;
+      var noHistory = false;
       if (cat.isFixed) {
         if (cap == null && actual <= 0) continue;
         projected = cap == null ? actual : (actual > cap ? actual : cap);
+        mode = 'fixed';
+      } else if (cat.paceMode == 'once') {
+        if (actual <= 0) continue;
+        projected = actual;
+        mode = 'once';
+      } else if (cat.paceMode == 'irregular') {
+        if (historyPeriods > 0 && id != null) {
+          history = historyAvg[id] ?? 0;
+        } else {
+          noHistory = true;
+        }
+        final h = history ?? 0;
+        projected = actual > h ? actual : h;
+        if (projected <= 0) continue;
+        mode = 'irregular';
       } else {
         if (actual <= 0) continue;
         projected = actual * factor;
         variableActual += actual;
+        mode = 'pace';
       }
 
       projectedTotal += projected;
@@ -214,6 +252,9 @@ class ScenarioCalculator {
         cap: cap,
         actual: actual,
         projected: projected,
+        mode: mode,
+        history: history,
+        noHistory: noHistory,
       ));
     }
 
@@ -227,6 +268,7 @@ class ScenarioCalculator {
         cap: null,
         actual: leftover,
         projected: leftover,
+        mode: 'other',
       ));
     }
 
