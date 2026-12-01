@@ -80,7 +80,7 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: p.textPrimary),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: p.fieldFill,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
