@@ -45,6 +45,8 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       periodStart: periodStart,
       periodEnd: periodEnd,
       today: DateTime.now(),
+      historyAvg: expense.historyAvg,
+      historyPeriods: expense.historyPeriods,
     );
 
     // السيناريو الأول: الدخل - مجموع السقوف
@@ -339,7 +341,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       ...pace.rows.map(_paceRow),
       const SizedBox(height: 8),
       Text(
-        'التصنيفات المتغيرة تُمدَّد بمعدل صرفك اليومي حتى آخر الفترة. والثابتة تُحسب بسقفها (أو بفعليها إن لم يكن لها سقف). والتوقع تقريبي: مشتريات كبيرة مبكرة ترفعه.',
+        'التصنيفات «بوتيرة» تُمدَّد بمعدل صرفك اليومي حتى آخر الفترة. «مرة واحدة» تُحتسب بفعليها فقط. «غير منتظم» يُحتسب بالأكبر بين فعليه ومتوسط الفترات السابقة. والثابتة بسقفها (أو بفعليها إن لم يكن لها سقف). والتوقع تقريبي. غيّر نوع الاحتساب من تعديل التصنيف في شاشة المصروفات.',
         style: TextStyle(color: pal.textMuted, fontSize: 11, height: 1.6),
       ),
     ];
@@ -354,6 +356,14 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
           : 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
     } else if (r.isOther) {
       subtitle = 'الفعلي ${CurrencyFormatter.formatShort(r.actual)}';
+    } else if (r.mode == 'once') {
+      subtitle = 'الفعلي ${CurrencyFormatter.formatShort(r.actual)} · يُحتسب مرة واحدة بلا تمديد'
+          '${r.hasCap ? " · السقف ${CurrencyFormatter.formatShort(r.cap!)}" : ""}';
+    } else if (r.mode == 'irregular') {
+      subtitle = r.noHistory
+          ? 'الفعلي ${CurrencyFormatter.formatShort(r.actual)} · لا فترات سابقة كافية، يُحتسب الفعلي فقط'
+          : 'الفعلي ${CurrencyFormatter.formatShort(r.actual)} · متوسط الفترات السابقة ${CurrencyFormatter.formatShort(r.history ?? 0)}';
+      if (r.hasCap) subtitle += ' · السقف ${CurrencyFormatter.formatShort(r.cap!)}';
     } else {
       subtitle = 'الفعلي ${CurrencyFormatter.formatShort(r.actual)} · المتوقع ${CurrencyFormatter.formatShort(r.projected)}'
           '${r.hasCap ? " · السقف ${CurrencyFormatter.formatShort(r.cap!)}" : ""}';
@@ -366,6 +376,9 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       highlight: over,
       tags: [
         if (r.isFixed) _tag('ثابت', pal.primaryBlue),
+        if (r.mode == 'once') _tag('مرة واحدة', pal.warning),
+        if (r.mode == 'irregular') _tag('غير منتظم', pal.warning),
+        if (r.noHistory) _tag('بيانات غير كافية', pal.textMuted),
         if (over) _tag(r.isFixed ? 'تجاوز السقف' : 'متوقع تجاوز', pal.danger),
       ],
     );
