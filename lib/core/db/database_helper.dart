@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -39,6 +39,11 @@ class DatabaseHelper {
     if (oldVersion < 4) {
       // أرصدة المحافظ المسجَّلة يدوياً (بدون مصروف)
       await _createWalletBalanceEntriesTable(db);
+    }
+    if (oldVersion < 5) {
+      // نوع الاحتساب في سيناريو «حسب وتيرتك»: التصنيفات الحالية تبقى «يتكرر بوتيرة»
+      await db.execute(
+          "ALTER TABLE expense_categories ADD COLUMN pace_mode TEXT DEFAULT 'pace'");
     }
   }
 
@@ -173,6 +178,7 @@ class DatabaseHelper {
         color TEXT,
         cap REAL,
         cap_mode TEXT DEFAULT 'manual',
+        pace_mode TEXT DEFAULT 'pace',
         is_archived INTEGER DEFAULT 0,
         sort_order INTEGER DEFAULT 0,
         created_at TEXT NOT NULL
@@ -314,6 +320,41 @@ class DatabaseHelper {
 
     if (monthsWithData == 0) return null;
     return total / monthsWithData;
+  }
+
+  /// متوسط مصروف كل تصنيف في الفترات السابقة (حتى [periods] فترات)،
+  /// ويُستخدم للتصنيفات «غير المنتظمة» في سيناريو «حسب وتيرتك».
+  /// - تُحتسب الفترة فقط إن كانت تنتهي بعد أول مصروف مسجَّل، فالفترات التي
+  ///   سبقت استخدام التطبيق لا تُخفّض المتوسط.
+  /// - الفترة التي لا مصروف فيها لتصنيف معيّن تُحتسب صفراً له.
+  /// يعيد (متوسط كل تصنيف، عدد الفترات المحتسبة). عدد 0 = لا بيانات سابقة.
+  Future<(Map<int, double>, int)> getCategoryHistoryAverages(int payDay,
+      {int periods = 3}) async {
+    final db = await database;
+    final first = await db.rawQuery('SELECT MIN(date) AS d FROM expenses');
+    final firstDate = first.first['d'] as String?;
+    if (firstDate == null) return (<int, double>{}, 0);
+
+    final sums = <int, double>{};
+    var used = 0;
+    for (int i = 1; i <= periods; i++) {
+      final (start, end) = DateHelper.periodOffset(payDay, -i);
+      if (DateHelper.toDbDate(end).compareTo(firstDate) < 0) break;
+      used++;
+      final rows = await db.rawQuery(
+        'SELECT category_id, SUM(amount) AS total FROM expenses '
+        'WHERE date >= ? AND date <= ? AND category_id IS NOT NULL '
+        'GROUP BY category_id',
+        [DateHelper.toDbDate(start), DateHelper.toDbDate(end)],
+      );
+      for (final r in rows) {
+        final cid = r['category_id'] as int?;
+        if (cid == null) continue;
+        sums[cid] = (sums[cid] ?? 0) + ((r['total'] as num?)?.toDouble() ?? 0);
+      }
+    }
+    if (used == 0) return (<int, double>{}, 0);
+    return ({for (final e in sums.entries) e.key: e.value / used}, used);
   }
 
   Future<Map<int, double>> getCategoryTotalsForPeriods(
