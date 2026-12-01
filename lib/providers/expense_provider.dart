@@ -14,6 +14,7 @@ class ExpenseProvider extends ChangeNotifier {
   List<Expense> _periodExpenses = [];
   double _periodTotal = 0;
   Map<int, double> _categoryTotals = {};
+  Map<int, List<double>> _completedCategoryTotals = {};
   Map<int, CapStatus> _capStatuses = {};
   bool _loading = false;
   int _payDay = 1;
@@ -22,6 +23,7 @@ class ExpenseProvider extends ChangeNotifier {
   List<Expense> get periodExpenses => _periodExpenses;
   double get periodTotal => _periodTotal;
   Map<int, double> get categoryTotals => _categoryTotals;
+  Map<int, List<double>> get completedCategoryTotals => _completedCategoryTotals;
   Map<int, CapStatus> get capStatuses => _capStatuses;
   bool get loading => _loading;
 
@@ -32,6 +34,8 @@ class ExpenseProvider extends ChangeNotifier {
     final (start, end) = DateHelper.currentPeriod(payDay);
     _periodTotal = await _db.getTotalExpense(start, end);
     _categoryTotals = await _db.getCategoryTotalsMap(start, end);
+    _completedCategoryTotals = await _db.getCategoryTotalsForLastCompletedPeriods(
+      payDay: payDay, currentPeriodStart: start, periodsCount: 3);
     _periodExpenses = await _service.getExpensesBetween(start, end);
     final recentRows = await _db.getRecentExpenses(limit: 10);
     _recentExpenses = recentRows.map(Expense.fromMap).toList();
