@@ -78,7 +78,7 @@ class PaceResult {
   final int elapsedDays; // الأيام المنقضية (تشمل اليوم)
   final double actualSoFar; // إجمالي ما صُرف فعلاً حتى اليوم
   final double projectedTotal; // إجمالي المتوقع في نهاية الفترة
-  final double dailyRate; // معدل الصرف اليومي للتصنيفات المتغيرة
+  final double dailyRate; // معدل الصرف اليومي للتصنيفات المتغيرة المتكررة فقط
   final List<PaceRow> rows;
 
   const PaceResult({
