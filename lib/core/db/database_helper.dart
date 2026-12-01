@@ -347,10 +347,14 @@ class DatabaseHelper {
     int periodsCount = 3,
   }) async {
     final db = await database;
-    final ids = await db.query('expense_categories', columns: ['id']);
-    final result = <int, List<double>>{
-      for (final row in ids) (row['id'] as int): <double>[],
-    };
+    final categories = await db.query('expense_categories', columns: ['id', 'created_at']);
+    final createdDates = <int, DateTime>{};
+    final result = <int, List<double>>{};
+    for (final row in categories) {
+      final id = row['id'] as int;
+      createdDates[id] = DateTime.tryParse(row['created_at'] as String? ?? '') ?? DateTime(1900);
+      result[id] = <double>[];
+    }
 
     var periodEnd = DateTime(currentPeriodStart.year, currentPeriodStart.month, currentPeriodStart.day)
         .subtract(const Duration(days: 1));
@@ -367,7 +371,10 @@ class DatabaseHelper {
         if (id != null) totals[id] = (row['total'] as num?)?.toDouble() ?? 0;
       }
       for (final entry in result.entries) {
-        entry.value.add(totals[entry.key] ?? 0);
+        // لا نعتبر الفترة صفراً إذا كان التصنيف لم يكن موجوداً خلالها.
+        if (!createdDates[entry.key]!.isAfter(periodStart)) {
+          entry.value.add(totals[entry.key] ?? 0);
+        }
       }
       periodEnd = periodStart.subtract(const Duration(days: 1));
     }
