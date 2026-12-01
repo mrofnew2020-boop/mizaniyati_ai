@@ -361,18 +361,29 @@ class DatabaseHelper {
     for (var period = 0; period < periodsCount; period++) {
       final periodStart = DateHelper.periodStart(payDay, ref: periodEnd);
       final rows = await db.rawQuery(
-        'SELECT category_id, SUM(amount) AS total FROM expenses '
-        'WHERE date >= ? AND date <= ? AND category_id IS NOT NULL GROUP BY category_id',
+        'SELECT category_id, COUNT(*) AS expense_count, SUM(amount) AS total '
+        'FROM expenses WHERE date >= ? AND date <= ? '
+        'AND category_id IS NOT NULL GROUP BY category_id',
         [DateHelper.toDbDate(periodStart), DateHelper.toDbDate(periodEnd)],
       );
       final totals = <int, double>{};
+      final categoriesWithExpenses = <int>{};
       for (final row in rows) {
         final id = row['category_id'] as int?;
-        if (id != null) totals[id] = (row['total'] as num?)?.toDouble() ?? 0;
+        if (id != null) {
+          categoriesWithExpenses.add(id);
+          totals[id] = (row['total'] as num?)?.toDouble() ?? 0;
+        }
       }
       for (final entry in result.entries) {
-        // لا نعتبر الفترة صفراً إذا كان التصنيف لم يكن موجوداً خلالها.
-        if (!createdDates[entry.key]!.isAfter(periodStart)) {
+        final hasHistoricalExpenses = categoriesWithExpenses.contains(entry.key);
+        final existedAtPeriodStart =
+            !createdDates[entry.key]!.isAfter(periodStart);
+
+        // الحركة المالية التاريخية دليل على وجود التصنيف حتى لو أُنشئ سجله لاحقاً
+        // (مثل المصروفات المستوردة). أما الصفر فيُضاف فقط للفترة التي كان
+        // التصنيف موجوداً بالفعل عند بدايتها.
+        if (hasHistoricalExpenses || existedAtPeriodStart) {
           entry.value.add(totals[entry.key] ?? 0);
         }
       }
