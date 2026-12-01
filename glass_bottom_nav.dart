@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
+import 'lib/core/constants/app_colors.dart';
 
 class GlassBottomNav extends StatelessWidget {
   final int currentIndex;
