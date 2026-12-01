@@ -42,6 +42,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       categories: categories,
       categoryTotals: expense.categoryTotals,
       periodExpenseTotal: expense.periodTotal,
+      completedCategoryTotals: expense.completedCategoryTotals,
       periodStart: periodStart,
       periodEnd: periodEnd,
       today: DateTime.now(),
@@ -339,7 +340,7 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       ...pace.rows.map(_paceRow),
       const SizedBox(height: 8),
       Text(
-        'التصنيفات المتغيرة تُمدَّد بمعدل صرفك اليومي حتى آخر الفترة. والثابتة تُحسب بسقفها (أو بفعليها إن لم يكن لها سقف). والتوقع تقريبي: مشتريات كبيرة مبكرة ترفعه.',
+        'يُمدَّد المتوقع للتصنيفات ذات الوتيرة المتكررة فقط. أما «مرة واحدة» فتُحسب بفعليها، و«غير منتظم» فيُقارن فعلي الفترة بمتوسط آخر ثلاث فترات مكتملة (وتدخل الفترات الصفرية في المتوسط). والثابتة تظل على منطق السقف والفعلي.',
         style: TextStyle(color: pal.textMuted, fontSize: 11, height: 1.6),
       ),
     ];
@@ -366,6 +367,9 @@ class _ScenariosScreenState extends State<ScenariosScreen> {
       highlight: over,
       tags: [
         if (r.isFixed) _tag('ثابت', pal.primaryBlue),
+        if (!r.isFixed && r.paceMode == 'one_time') _tag('مرة واحدة', pal.primaryBlue),
+        if (!r.isFixed && r.paceMode == 'irregular') _tag('غير منتظم', pal.warning),
+        if (r.insufficientHistory) _tag('بيانات غير كافية', pal.warning),
         if (over) _tag(r.isFixed ? 'تجاوز السقف' : 'متوقع تجاوز', pal.danger),
       ],
     );
