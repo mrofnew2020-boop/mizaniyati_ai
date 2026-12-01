@@ -219,6 +219,7 @@ class ExpensesScreen extends StatelessWidget {
     String icon = existing?.icon ?? 'more_horiz';
     String? colorHex = existing?.color;
     String capMode = existing?.capMode ?? 'manual';
+    String paceMode = existing?.paceMode ?? 'pace';
 
     await showModalBottomSheet(
       context: context,
@@ -257,6 +258,31 @@ class ExpensesScreen extends StatelessWidget {
                   ],
                   onChanged: (v) => setS(() => type = v!),
                   decoration: const InputDecoration(hintText: 'النوع')),
+                if (type == 'variable') ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: paceMode,
+                    isExpanded: true,
+                    dropdownColor: pal.cardElevated,
+                    items: const [
+                      DropdownMenuItem(value: 'pace', child: Text('يتكرر بوتيرة')),
+                      DropdownMenuItem(value: 'once', child: Text('مرة واحدة (لا يتكرر)')),
+                      DropdownMenuItem(value: 'irregular', child: Text('غير منتظم')),
+                    ],
+                    onChanged: (v) => setS(() => paceMode = v!),
+                    decoration: const InputDecoration(
+                      hintText: 'الاحتساب في «حسب وتيرتك»',
+                      prefixIcon: Icon(Icons.speed_outlined))),
+                  const SizedBox(height: 6),
+                  Text(
+                    paceMode == 'once'
+                        ? 'يُحتسب بالمبلغ المصروف فعلاً فقط، دون افتراض تكراره حتى آخر الفترة (مثل ديون سابقة).'
+                        : paceMode == 'irregular'
+                            ? 'يُحتسب بالأكبر بين المصروف فعلاً ومتوسط الفترات السابقة (مثل العلاج أو الملابس).'
+                            : 'يُمدَّد المصروف الفعلي بمعدله اليومي حتى آخر الفترة.',
+                    style: TextStyle(
+                        color: pal.textMuted, fontSize: 11, height: 1.5)),
+                ],
                 const SizedBox(height: 10),
                 TextField(controller: capCtrl,
                   keyboardType: TextInputType.number,
@@ -326,7 +352,7 @@ class ExpensesScreen extends StatelessWidget {
                     if (existing == null) {
                       final id = await cp.addCategory(
                         name: n, type: type, icon: icon, color: colorHex,
-                        cap: cap, capMode: capMode);
+                        cap: cap, capMode: capMode, paceMode: paceMode);
                       if (id == -1 && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('الاسم مستخدم')));
@@ -335,7 +361,8 @@ class ExpensesScreen extends StatelessWidget {
                     } else {
                       final ok = await cp.updateCategory(existing.copyWith(
                         name: n, type: type, icon: icon, color: colorHex,
-                        cap: cap, clearCap: cap == null, capMode: capMode));
+                        cap: cap, clearCap: cap == null, capMode: capMode,
+                        paceMode: paceMode));
                       if (!ok && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('الاسم مستخدم')));
