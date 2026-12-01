@@ -52,6 +52,8 @@ class PaceRow {
   final double? cap; // null = بلا سقف
   final double actual; // الفعلي حتى اليوم
   final double projected; // المتوقع في نهاية الفترة
+  final String paceMode;
+  final bool insufficientHistory;
 
   const PaceRow({
     required this.name,
@@ -60,6 +62,8 @@ class PaceRow {
     required this.cap,
     required this.actual,
     required this.projected,
+    this.paceMode = 'recurring',
+    this.insufficientHistory = false,
   });
 
   bool get hasCap => cap != null;
@@ -169,6 +173,7 @@ class ScenarioCalculator {
     required List<ExpenseCategory> categories,
     required Map<int, double> categoryTotals,
     required double periodExpenseTotal,
+    Map<int, List<double>> completedCategoryTotals = const {},
     required DateTime periodStart,
     required DateTime periodEnd,
     required DateTime today,
@@ -187,7 +192,7 @@ class ScenarioCalculator {
 
     final rows = <PaceRow>[];
     double projectedTotal = 0;
-    double variableActual = 0;
+    double recurringActual = 0;
     double activeActual = 0;
 
     for (final cat in categories) {
@@ -201,9 +206,45 @@ class ScenarioCalculator {
         if (cap == null && actual <= 0) continue;
         projected = cap == null ? actual : (actual > cap ? actual : cap);
       } else {
-        if (actual <= 0) continue;
-        projected = actual * factor;
-        variableActual += actual;
+        final history = id == null
+            ? const <double>[]
+            : (completedCategoryTotals[id] ?? const <double>[]);
+        final hasHistoricalSpending = history.any((value) => value > 0);
+        var insufficientHistory = false;
+
+        switch (cat.paceMode) {
+          case 'one_time':
+            if (actual <= 0) continue;
+            projected = actual;
+            break;
+          case 'irregular':
+            if (actual <= 0 && !hasHistoricalSpending) continue;
+            if (history.length < 3) {
+              projected = actual;
+              insufficientHistory = true;
+            } else {
+              final average = history.take(3).fold<double>(0, (sum, value) => sum + value) / 3;
+              projected = actual > average ? actual : average;
+            }
+            projectedTotal += projected;
+            rows.add(PaceRow(
+              name: cat.name,
+              isFixed: false,
+              isOther: false,
+              cap: cap,
+              actual: actual,
+              projected: projected,
+              paceMode: cat.paceMode,
+              insufficientHistory: insufficientHistory,
+            ));
+            continue;
+          case 'recurring':
+          default:
+            if (actual <= 0) continue;
+            projected = actual * factor;
+            recurringActual += actual;
+            break;
+        }
       }
 
       projectedTotal += projected;
@@ -214,6 +255,7 @@ class ScenarioCalculator {
         cap: cap,
         actual: actual,
         projected: projected,
+        paceMode: cat.isFixed ? 'fixed' : cat.paceMode,
       ));
     }
 
@@ -237,7 +279,7 @@ class ScenarioCalculator {
       elapsedDays: elapsed,
       actualSoFar: periodExpenseTotal,
       projectedTotal: projectedTotal,
-      dailyRate: variableActual / elapsed,
+      dailyRate: recurringActual / elapsed,
       rows: rows,
     );
   }
