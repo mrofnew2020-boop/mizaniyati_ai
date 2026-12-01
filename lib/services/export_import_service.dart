@@ -182,7 +182,10 @@ class ExportImportService {
             await txn.insert('income_entries', Map<String, dynamic>.from(row));
           }
           for (final row in (map['expense_categories'] as List)) {
-            await txn.insert('expense_categories', Map<String, dynamic>.from(row));
+            final category = Map<String, dynamic>.from(row);
+            // النسخ الاحتياطية السابقة للإصدار الخامس لا تحتوي pace_mode.
+            category.putIfAbsent('pace_mode', () => 'recurring');
+            await txn.insert('expense_categories', category);
           }
           for (final row in (map['expenses'] as List)) {
             await txn.insert('expenses', Map<String, dynamic>.from(row));
