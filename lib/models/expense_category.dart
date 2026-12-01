@@ -6,6 +6,7 @@ class ExpenseCategory {
   final String? color;
   final double? cap;
   final String capMode;
+  final String paceMode;
   final int isArchived;
   final int sortOrder;
   final String createdAt;
@@ -18,6 +19,7 @@ class ExpenseCategory {
     this.color,
     this.cap,
     this.capMode = 'manual',
+    this.paceMode = 'recurring',
     this.isArchived = 0,
     this.sortOrder = 0,
     required this.createdAt,
@@ -35,6 +37,7 @@ class ExpenseCategory {
       'color': color,
       'cap': cap,
       'cap_mode': capMode,
+      'pace_mode': paceMode,
       'is_archived': isArchived,
       'sort_order': sortOrder,
       'created_at': createdAt,
@@ -51,6 +54,7 @@ class ExpenseCategory {
         color: map['color'] as String?,
         cap: (map['cap'] as num?)?.toDouble(),
         capMode: (map['cap_mode'] as String?) ?? 'manual',
+        paceMode: (map['pace_mode'] as String?) ?? 'recurring',
         isArchived: (map['is_archived'] as int?) ?? 0,
         sortOrder: (map['sort_order'] as int?) ?? 0,
         createdAt: map['created_at'] as String,
@@ -65,6 +69,7 @@ class ExpenseCategory {
     double? cap,
     bool clearCap = false,
     String? capMode,
+    String? paceMode,
     int? isArchived,
     int? sortOrder,
     String? createdAt,
@@ -77,6 +82,7 @@ class ExpenseCategory {
         color: color ?? this.color,
         cap: clearCap ? null : (cap ?? this.cap),
         capMode: capMode ?? this.capMode,
+        paceMode: paceMode ?? this.paceMode,
         isArchived: isArchived ?? this.isArchived,
         sortOrder: sortOrder ?? this.sortOrder,
         createdAt: createdAt ?? this.createdAt,
