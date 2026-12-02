@@ -21,7 +21,7 @@ class ExpenseSaveResult {
 }
 
 /// نافذة إضافة/تعديل مصروف (للمدير والمسجِّل).
-/// خانتا «المسحوب من النقدية» و«الباقي بالمحافظ» تظهران للمدير فقط.
+/// صف «مصدر الدفع» (كاش | محفظة | بنك) يظهر للمدير فقط.
 class ExpenseEntrySheet {
   ExpenseEntrySheet._();
 
@@ -79,12 +79,11 @@ class _EntryBodyState extends State<_EntryBody> {
   final _expSvc = ExpenseService();
   late final TextEditingController _amountCtrl;
   late final TextEditingController _noteCtrl;
-  late final TextEditingController _cashCtrl;
-  final Map<int, TextEditingController> _walletCtrls = {};
 
   List<Wallet> _wallets = [];
-  bool _walletsLoaded = false;
-  bool _walletsOpen = false;
+  String? _paySource;
+  int? _payWalletId;
+  bool _sourceTouched = false; // هل غيّر المستخدم المصدر بنفسه؟
   int? _catId;
   late DateTime _date;
   bool _saving = false;
@@ -119,23 +118,55 @@ class _EntryBodyState extends State<_EntryBody> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    final cw = e?.cashWithdrawn;
     _amountCtrl = TextEditingController(text: e == null ? '' : _fmt(e.amount));
     _noteCtrl = TextEditingController(text: e?.note ?? '');
-    _cashCtrl = TextEditingController(text: cw == null ? '' : _fmt(cw));
     final wanted = e?.categoryId;
     _catId = widget.cats.any((c) => c.id == wanted)
         ? wanted
         : widget.cats.first.id;
     _date = e == null ? DateTime.now() : DateTime.parse(e.date);
+    _paySource = e?.paySource;
+    _payWalletId = e?.payWalletId;
     if (widget.showCash) _loadWallets();
-    if (!_isEdit) {
+    if (_isEdit) {
+      _loadExistingSource();
+    } else {
       _noteCtrl.addListener(_onNoteChanged);
       _loadLastCategory();
     }
   }
 
-  // تذكّر آخر تصنيف مستخدم، ثم تحميل المبالغ السريعة له
+  // نقرأ مصدر الدفع من القاعدة عند التعديل: قد يكون تغيّر من شاشة النقدية
+  Future<void> _loadExistingSource() async {
+    final id = widget.existing?.id;
+    if (id == null) return;
+    final c = await _walletSvc.getExpenseSource(id);
+    if (!mounted || _sourceTouched || c == null) return;
+    setState(() {
+      _paySource = c.source;
+      _payWalletId = c.walletId;
+    });
+  }
+
+  Future<void> _loadWallets() async {
+    final wallets = await _walletSvc.getWallets();
+    if (!mounted) return;
+    setState(() => _wallets = wallets);
+  }
+
+  // اقتراح مصدر الدفع من آخر مصروف في التصنيف نفسه (إلا إن اختار المستخدم بنفسه)
+  Future<void> _suggestSource() async {
+    final id = _catId;
+    if (!widget.showCash || _isEdit || id == null || _sourceTouched) return;
+    final c = await _walletSvc.lastSourceForCategory(id);
+    if (!mounted || _sourceTouched || _catId != id) return;
+    setState(() {
+      _paySource = c?.source;
+      _payWalletId = c?.walletId;
+    });
+  }
+
+  // تذكّر آخر تصنيف مستخدم، ثم تحميل المبالغ السريعة والمصدر له
   Future<void> _loadLastCategory() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -146,6 +177,7 @@ class _EntryBodyState extends State<_EntryBody> {
       }
     } catch (_) {}
     _loadQuickAmounts();
+    _suggestSource();
   }
 
   Future<void> _loadQuickAmounts() async {
@@ -184,33 +216,11 @@ class _EntryBodyState extends State<_EntryBody> {
     setState(() => _suggestedCatId = id);
   }
 
-  Future<void> _loadWallets() async {
-    final wallets = await _walletSvc.getWallets();
-    Map<int, double> existing = {};
-    final id = widget.existing?.id;
-    if (id != null) existing = await _walletSvc.getBalancesForExpense(id);
-    if (!mounted) return;
-    setState(() {
-      _wallets = wallets;
-      for (final w in wallets) {
-        final v = existing[w.id];
-        _walletCtrls[w.id!] =
-            TextEditingController(text: v == null ? '' : _fmt(v));
-      }
-      _walletsOpen = existing.isNotEmpty;
-      _walletsLoaded = true;
-    });
-  }
-
   @override
   void dispose() {
     _debounce?.cancel();
     _amountCtrl.dispose();
     _noteCtrl.dispose();
-    _cashCtrl.dispose();
-    for (final c in _walletCtrls.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -225,6 +235,25 @@ class _EntryBodyState extends State<_EntryBody> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  void _toggleSource(String source) {
+    setState(() {
+      _sourceTouched = true;
+      if (_paySource == source) {
+        _paySource = null;
+        _payWalletId = null;
+        return;
+      }
+      _paySource = source;
+      if (source == PaySource.wallet) {
+        if (!_wallets.any((w) => w.id == _payWalletId)) {
+          _payWalletId = _wallets.isEmpty ? null : _wallets.first.id;
+        }
+      } else {
+        _payWalletId = null;
+      }
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
 
@@ -234,30 +263,17 @@ class _EntryBodyState extends State<_EntryBody> {
       return;
     }
 
-    double? cash = widget.existing?.cashWithdrawn;
-    final balances = <int, double>{};
+    String? src = _paySource;
+    int? wid = _payWalletId;
     if (widget.showCash) {
-      cash = null;
-      if (_cashCtrl.text.trim().isNotEmpty) {
-        cash = _parse(_cashCtrl.text);
-        if (cash == null || cash < 0) {
-          setState(() => _error = 'المسحوب من النقدية غير صالح');
-          return;
-        }
+      if (src == PaySource.wallet && wid == null) {
+        setState(() => _error = 'اختر المحفظة التي دُفع منها');
+        return;
       }
-      for (final w in _wallets) {
-        final t = _walletCtrls[w.id!]?.text.trim() ?? '';
-        if (t.isEmpty) continue;
-        final v = _parse(t);
-        if (v == null || v < 0) {
-          setState(() {
-            _error = 'رصيد ${w.name} غير صالح';
-            _walletsOpen = true;
-          });
-          return;
-        }
-        balances[w.id!] = v;
-      }
+      if (src != PaySource.wallet) wid = null;
+    } else if (!_isEdit) {
+      src = null;
+      wid = null;
     }
 
     final cat = widget.cats.firstWhere((c) => c.id == _catId);
@@ -277,8 +293,8 @@ class _EntryBodyState extends State<_EntryBody> {
         date: _date,
         note: note,
         memberName: widget.userName,
-        cashWithdrawn: cash,
-        walletBalances: balances,
+        paySource: src,
+        payWalletId: wid,
       );
       // تذكّر هذا التصنيف للمرة القادمة
       try {
@@ -297,10 +313,10 @@ class _EntryBodyState extends State<_EntryBody> {
           uuid: e.uuid,
           memberName: e.memberName,
           createdAt: e.createdAt,
-          cashWithdrawn: cash,
+          cashWithdrawn: e.cashWithdrawn, // الحقل القديم يبقى كما هو
+          paySource: src,
+          payWalletId: wid,
         ),
-        // إن لم تكتمل قراءة المحافظ (أو كان المستخدم مسجِّلاً) لا نمسّ أرصدتها
-        walletBalances: (widget.showCash && _walletsLoaded) ? balances : null,
       );
     }
 
@@ -351,9 +367,73 @@ class _EntryBodyState extends State<_EntryBody> {
               _suggestedCatId = null;
             });
             _loadQuickAmounts();
+            _suggestSource();
           },
         ),
       ),
+    );
+  }
+
+  Widget _sourceSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.payments_outlined, color: pal.primaryBlue, size: 20),
+            const SizedBox(width: 8),
+            Text('مصدر الدفع',
+                style: TextStyle(
+                    color: pal.textPrimary, fontWeight: FontWeight.w600)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('كاش'),
+              selected: _paySource == PaySource.cash,
+              onSelected: (_) => _toggleSource(PaySource.cash),
+            ),
+            ChoiceChip(
+              label: const Text('محفظة'),
+              selected: _paySource == PaySource.wallet,
+              onSelected: (_) => _toggleSource(PaySource.wallet),
+            ),
+            ChoiceChip(
+              label: const Text('بنك'),
+              selected: _paySource == PaySource.bank,
+              onSelected: (_) => _toggleSource(PaySource.bank),
+            ),
+          ],
+        ),
+        if (_paySource == PaySource.wallet) ...[
+          const SizedBox(height: 10),
+          DropdownButtonFormField<int>(
+            value: _wallets.any((w) => w.id == _payWalletId)
+                ? _payWalletId
+                : null,
+            dropdownColor: pal.cardElevated,
+            items: _wallets
+                .map((w) => DropdownMenuItem(value: w.id, child: Text(w.name)))
+                .toList(),
+            onChanged: (v) => setState(() {
+              _sourceTouched = true;
+              _payWalletId = v;
+            }),
+            decoration: const InputDecoration(
+                hintText: 'اختر المحفظة',
+                prefixIcon: Icon(Icons.account_balance_wallet_outlined)),
+          ),
+        ],
+        if (_paySource == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('بلا مصدر: يظهر «غير محدد» في شاشة النقدية والمحافظ.',
+                style: TextStyle(color: pal.textMuted, fontSize: 12)),
+          ),
+      ],
     );
   }
 
@@ -404,6 +484,7 @@ class _EntryBodyState extends State<_EntryBody> {
               onChanged: (v) {
                 setState(() => _catId = v);
                 _loadQuickAmounts();
+                _suggestSource();
               },
               decoration: const InputDecoration(
                   hintText: 'التصنيف',
@@ -447,71 +528,8 @@ class _EntryBodyState extends State<_EntryBody> {
               ),
             ],
             if (widget.showCash) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _cashCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    hintText: 'المسحوب من النقدية (اختياري)',
-                    prefixIcon: Icon(Icons.payments_outlined)),
-              ),
-              const SizedBox(height: 4),
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => setState(() => _walletsOpen = !_walletsOpen),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      Icon(Icons.account_balance_wallet_outlined,
-                          color: pal.primaryBlue, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text('الباقي بالمحافظ (اختياري)',
-                            style: TextStyle(
-                                color: pal.textPrimary,
-                                fontWeight: FontWeight.w600)),
-                      ),
-                      Icon(
-                          _walletsOpen ? Icons.expand_less : Icons.expand_more,
-                          color: pal.textSecondary),
-                    ],
-                  ),
-                ),
-              ),
-              if (_walletsOpen) ...[
-                Text(
-                  'اكتب الرصيد الفعلي المتبقي في كل محفظة بعد هذه العملية. '
-                  'اترك المحفظة فارغة إن لم يتغير رصيدها.',
-                  style: TextStyle(
-                      color: pal.textMuted, fontSize: 12, height: 1.4),
-                ),
-                const SizedBox(height: 8),
-                if (!_walletsLoaded)
-                  const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Center(
-                        child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child:
-                                CircularProgressIndicator(strokeWidth: 2))),
-                  )
-                else
-                  for (final w in _wallets) ...[
-                    TextField(
-                      controller: _walletCtrls[w.id!],
-                      keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true),
-                      decoration: InputDecoration(
-                          hintText: 'باقي ${w.name}',
-                          prefixIcon: const Icon(
-                              Icons.account_balance_wallet_outlined)),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-              ],
+              const SizedBox(height: 16),
+              _sourceSection(),
             ],
             if (_error != null) ...[
               const SizedBox(height: 6),
