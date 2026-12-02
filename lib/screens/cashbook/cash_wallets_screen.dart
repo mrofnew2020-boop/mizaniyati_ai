@@ -8,6 +8,21 @@ import '../../models/expense.dart';
 import '../../models/wallet.dart';
 import '../../services/wallet_service.dart';
 
+// يقبل الأرقام العربية والفاصلة العشرية العربية
+double? _parseAmount(String s) {
+  var t = s.trim();
+  if (t.isEmpty) return null;
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  for (var i = 0; i < arabic.length; i++) {
+    t = t.replaceAll(arabic[i], '$i');
+  }
+  t = t.replaceAll('٫', '.').replaceAll('٬', '').replaceAll(',', '');
+  return double.tryParse(t);
+}
+
+String _fmtNum(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
 class CashWalletsScreen extends StatefulWidget {
   const CashWalletsScreen({super.key});
 
@@ -18,7 +33,7 @@ class CashWalletsScreen extends StatefulWidget {
 class _CashWalletsScreenState extends State<CashWalletsScreen> {
   final _svc = WalletService();
   DateTime _day = _today();
-  WalletDaySummary? _summary;
+  CashDaySummary? _summary;
   bool _loading = true;
 
   AppPalette get pal => context.palette;
@@ -44,6 +59,10 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
       _summary = s;
       _loading = false;
     });
+  }
+
+  void _snack(String m) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
   void _shift(int days) {
@@ -92,26 +111,119 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     }
   }
 
-  Future<void> _recordBalances(WalletDaySummary s) async {
+  Future<void> _editOpening(AccountDay a) async {
+    final yesterday = DateTime(_day.year, _day.month, _day.day - 1);
+    final ctrl =
+        TextEditingController(text: a.hasBase ? _fmtNum(a.opening) : '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: pal.cardElevated,
+        title: Text('الرصيد السابق: ${a.title}',
+            style: TextStyle(color: pal.textPrimary, fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'اكتب المبلغ الذي كان في ${a.title} في نهاية '
+              '${DateHelper.formatArabic(yesterday)}. يصير هذا الرقم نقطة البداية '
+              'وتُحسب منه الأيام التالية تلقائياً.',
+              style:
+                  TextStyle(color: pal.textMuted, fontSize: 12, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(hintText: 'المبلغ'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final v = _parseAmount(ctrl.text);
+    if (v == null || v < 0) {
+      _snack('المبلغ غير صالح');
+      return;
+    }
+    await _svc.setOpeningBalance(
+        day: _day, kind: a.kind, walletId: a.wallet?.id, balance: v);
+    if (mounted) _load(spinner: false);
+  }
+
+  /// direction: 0 كاش ← محفظة، 1 محفظة ← كاش، 2 بنك ← كاش
+  Future<void> _transfer(int direction, {int? walletId}) async {
+    final s = _summary;
+    if (s == null) return;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: pal.card,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => _BalancesSheet(
+      builder: (_) => _TransferSheet(
         pal: pal,
         day: _day,
-        wallets: s.wallets,
+        wallets: s.wallets.map((a) => a.wallet!).toList(),
+        direction: direction,
+        walletId: walletId,
         svc: _svc,
       ),
     );
     if (saved == true && mounted) _load(spinner: false);
   }
 
-  Future<void> _deleteEntry(WalletBalanceEntry e) async {
-    await _svc.deleteBalanceEntry(e.id);
+  Future<void> _deleteTransfer(CashTransfer t) async {
+    await _svc.deleteTransfer(t.id);
     if (mounted) _load(spinner: false);
+  }
+
+  Future<int?> _pickWallet() {
+    return showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: pal.cardElevated,
+        title: Text('اختر المحفظة', style: TextStyle(color: pal.textPrimary)),
+        children: [
+          for (final a in _summary!.wallets)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, a.wallet!.id),
+              child: Text(a.title,
+                  style: TextStyle(color: pal.textPrimary, fontSize: 15)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setSource(Expense e, String source) async {
+    if (e.id == null) return;
+    int? wid;
+    if (source == PaySource.wallet) {
+      wid = await _pickWallet();
+      if (wid == null) return;
+    }
+    await _svc.setExpenseSource(e.id!, source, wid);
+    if (mounted) _load(spinner: false);
+  }
+
+  Future<void> _allToBank() async {
+    final n = await _svc.allUnspecifiedToBank(_day);
+    if (!mounted) return;
+    _snack('تم تحديد $n مصروف كمدفوع من البنك');
+    _load(spinner: false);
   }
 
   @override
@@ -138,44 +250,29 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   _dateBar(),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _recordBalances(s),
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('تسجيل أرصدة المحافظ'),
-                    ),
-                  ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _stat('المسحوب من النقدية', s.withdrawn, pal.primaryBlue,
-                          Icons.payments_outlined),
-                      const SizedBox(width: 10),
-                      _stat('المنصرف', s.spent, pal.primaryPink,
-                          Icons.arrow_upward),
-                    ],
-                  ),
+                  _topCard(s),
                   const SizedBox(height: 12),
-                  _walletsCard(s),
-                  const SizedBox(height: 12),
-                  _reconCard(s),
-                  if (s.balanceEntries.isNotEmpty) ...[
+                  _accountCard(s.cash, s),
+                  for (final w in s.wallets) ...[
                     const SizedBox(height: 12),
-                    _manualCard(s),
+                    _accountCard(w, s),
+                  ],
+                  if (s.transfers.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _transfersCard(s),
                   ],
                   const SizedBox(height: 20),
-                  Text('عمليات اليوم (${s.expenses.length})',
+                  Text('مصروفات اليوم (${s.expenses.length})',
                       style: TextStyle(
                           color: pal.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   if (s.expenses.isEmpty)
-                    _empty('لا توجد عمليات مسجلة في هذا اليوم')
+                    _empty('لا توجد مصروفات مسجلة في هذا اليوم')
                   else
-                    ...s.expenses.map((e) => _opTile(e, s)),
+                    ...s.expenses.map((e) => _expenseTile(e, s)),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -224,150 +321,97 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     );
   }
 
-  Widget _stat(String label, double v, Color color, IconData icon) {
+  Widget _miniStat(String label, double v, Color color) {
     return Expanded(
-      child: GlassCard(
-        radius: 16,
-        padding: const EdgeInsets.all(14),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.10),
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(label,
-                      style:
-                          TextStyle(color: pal.textSecondary, fontSize: 12)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
+            Text(label,
+                style: TextStyle(color: pal.textSecondary, fontSize: 12)),
+            const SizedBox(height: 4),
             Text(CurrencyFormatter.format(v),
                 style: TextStyle(
-                    color: color, fontSize: 17, fontWeight: FontWeight.w800)),
+                    color: color, fontSize: 14, fontWeight: FontWeight.w800)),
           ],
         ),
       ),
     );
   }
 
-  Widget _walletsCard(WalletDaySummary s) {
+  Widget _topCard(CashDaySummary s) {
+    final un = s.unspecified;
     return GlassCard(
       radius: 18,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('باقي كل محفظة',
+          Text('مصروفات اليوم حسب مصدر الدفع',
               style: TextStyle(
                   color: pal.textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          for (final e in s.wallets)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _miniStat('كاش', s.spentCash, pal.primaryBlue),
+              const SizedBox(width: 8),
+              _miniStat('محافظ', s.spentWallets, pal.success),
+              const SizedBox(width: 8),
+              _miniStat('بنك', s.spentBank, pal.primaryPink),
+            ],
+          ),
+          if (un.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: pal.warning.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: pal.warning.withOpacity(0.4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.account_balance_wallet_outlined,
-                      size: 18, color: pal.primaryBlue),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(e.wallet.name,
-                        style: TextStyle(
-                            color: pal.textPrimary,
-                            fontWeight: FontWeight.w600)),
+                  Text(
+                    '${un.length} مصروف بلا مصدر دفع '
+                    '(${CurrencyFormatter.format(s.unspecifiedTotal)})',
+                    style: TextStyle(
+                        color: pal.warning,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700),
                   ),
-                  if (!e.hasRecord)
-                    _tag('بلا رصيد', pal.textMuted)
-                  else if (e.carried)
-                    _tag('مرحّل', pal.warning),
-                  const SizedBox(width: 8),
-                  Text(CurrencyFormatter.format(e.closing),
-                      style: TextStyle(
-                          color: pal.textPrimary,
-                          fontWeight: FontWeight.w700)),
-                  IconButton(
-                    tooltip: 'تغيير الاسم',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.edit_outlined,
-                        size: 18, color: pal.textMuted),
-                    onPressed: () => _rename(e.wallet),
+                  const SizedBox(height: 4),
+                  Text(
+                    'حدّد مصدر كل مصروف من القائمة أسفل الشاشة، '
+                    'أو اضغط الزر إن كان الباقي كلّه من البنك.',
+                    style: TextStyle(
+                        color: pal.textMuted, fontSize: 12, height: 1.4),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: _allToBank,
+                      child: const Text('الباقي كلّه بنك'),
+                    ),
                   ),
                 ],
               ),
             ),
-          Divider(color: pal.hairline),
-          Row(
-            children: [
-              Expanded(
-                child: Text('جملة المتبقي بالمحافظ',
-                    style: TextStyle(
-                        color: pal.textPrimary,
-                        fontWeight: FontWeight.w800)),
-              ),
-              Text(CurrencyFormatter.format(s.closingTotal),
-                  style: TextStyle(
-                      color: pal.primaryBlue,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _reconCard(WalletDaySummary s) {
-    final diff = s.difference;
-    final ok = diff.abs() < 0.005;
-    final Color color = ok ? pal.success : (diff > 0 ? pal.danger : pal.warning);
-    final String verdict = ok
-        ? 'متطابق، لا يوجد فرق'
-        : diff > 0
-            ? 'ناقص ${CurrencyFormatter.format(diff)}: منصرف غير مسجَّل أو مبلغ مفقود'
-            : 'زائد ${CurrencyFormatter.format(-diff)}: مبلغ باقٍ لم يُسجَّل سحبه أو مصدره';
-    return GlassCard(
-      radius: 18,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('مطابقة اليوم',
-              style: TextStyle(
-                  color: pal.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          _line('باقي أمس بالمحافظ', s.openingTotal),
-          _line('+ مسحوب اليوم', s.withdrawn),
-          _line('− منصرف اليوم', s.spent),
-          Divider(color: pal.hairline),
-          _line('المتوقع بالمحافظ', s.expectedTotal, bold: true),
-          _line('المتبقي المسجَّل فعلاً', s.closingTotal, bold: true),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: color.withOpacity(0.4)),
-            ),
-            child: Text(verdict,
-                style: TextStyle(
-                    color: color,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    height: 1.4)),
-          ),
-          if (!s.anyRecordedToday && (s.withdrawn > 0 || s.spent > 0)) ...[
-            const SizedBox(height: 8),
+          ],
+          if (s.legacyWithdrawn > 0) ...[
+            const SizedBox(height: 10),
             Text(
-              'لم تُسجَّل أرصدة المحافظ في هذا اليوم بعد، فالفرق محسوب على آخر أرصدة مرحّلة. '
-              'سجّلها بزر «تسجيل أرصدة المحافظ» أو من خانة الباقي في المصروف.',
+              'مسحوب مسجَّل بالطريقة القديمة في هذا اليوم: '
+              '${CurrencyFormatter.format(s.legacyWithdrawn)} '
+              '(للعلم فقط، لا يدخل في الحساب)',
               style:
                   TextStyle(color: pal.textMuted, fontSize: 12, height: 1.4),
             ),
@@ -377,35 +421,192 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     );
   }
 
-  Widget _manualCard(WalletDaySummary s) {
-    final names = {for (final w in s.wallets) w.wallet.id!: w.wallet.name};
+  Widget _accountCard(AccountDay a, CashDaySummary s) {
+    final isCash = a.kind == AccountKind.cash;
+    final color = isCash ? pal.primaryBlue : pal.success;
     return GlassCard(
       radius: 18,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('أرصدة مسجَّلة يدوياً',
+          Row(
+            children: [
+              Icon(
+                  isCash
+                      ? Icons.home_outlined
+                      : Icons.account_balance_wallet_outlined,
+                  size: 20,
+                  color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(a.title,
+                    style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700)),
+              ),
+              if (!isCash)
+                IconButton(
+                  tooltip: 'تغيير الاسم',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.edit_outlined,
+                      size: 18, color: pal.textMuted),
+                  onPressed: () => _rename(a.wallet!),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // الرصيد السابق مع زر الضبط
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text('الرصيد السابق',
+                        style: TextStyle(
+                            color: pal.textSecondary,
+                            fontWeight: FontWeight.w500)),
+                    const SizedBox(width: 6),
+                    if (!a.hasBase) _tag('غير مُدخل', pal.warning),
+                  ],
+                ),
+              ),
+              Text(CurrencyFormatter.format(a.opening),
+                  style: TextStyle(
+                      color: pal.textPrimary, fontWeight: FontWeight.w500)),
+              IconButton(
+                tooltip: a.hasBase ? 'تعديل الرصيد السابق' : 'أدخل الرصيد السابق',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.edit_note, size: 20, color: pal.primaryBlue),
+                onPressed: () => _editOpening(a),
+              ),
+            ],
+          ),
+          _line(isCash ? '+ وارد (من المحافظ / البنك)' : '+ وارد من الكاش',
+              a.transfersIn),
+          _line(isCash ? '− محوَّل إلى المحافظ' : '− أُعيد للكاش',
+              a.transfersOut),
+          _line('− مصروفات اليوم (${a.expenses.length})', a.spent),
+          Divider(color: pal.hairline),
+          Row(
+            children: [
+              Expanded(
+                child: Text('الباقي',
+                    style: TextStyle(
+                        color: pal.textPrimary, fontWeight: FontWeight.w800)),
+              ),
+              Text(CurrencyFormatter.format(a.closing),
+                  style: TextStyle(
+                      color: a.negative ? pal.danger : color,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800)),
+            ],
+          ),
+          if (a.negative) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: pal.danger.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: pal.danger.withOpacity(0.4)),
+              ),
+              child: Text(
+                'الرصيد بالسالب: غالباً نسيتَ تسجيل سحب أو إيداع، '
+                'أو الرصيد السابق غير صحيح.',
+                style: TextStyle(
+                    color: pal.danger,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          if (isCash)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _transfer(0),
+                    icon: const Icon(Icons.south_west, size: 18),
+                    label: const Text('إلى محفظة'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _transfer(2),
+                    icon: const Icon(Icons.account_balance, size: 18),
+                    label: const Text('سحب من البنك'),
+                  ),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _transfer(0, walletId: a.wallet!.id),
+                    child: const Text('إيداع من الكاش'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _transfer(1, walletId: a.wallet!.id),
+                    child: const Text('إعادة للكاش'),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _accName(String kind, int? wid, CashDaySummary s) {
+    if (kind == AccountKind.bank) return 'البنك';
+    if (kind == AccountKind.cash) return 'كاش المنزل';
+    for (final a in s.wallets) {
+      if (a.wallet!.id == wid) return a.title;
+    }
+    return 'محفظة';
+  }
+
+  Widget _transfersCard(CashDaySummary s) {
+    return GlassCard(
+      radius: 18,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('تحويلات اليوم',
               style: TextStyle(
                   color: pal.textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          for (final e in s.balanceEntries)
+          for (final t in s.transfers)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(names[e.walletId] ?? 'محفظة',
-                        style: TextStyle(
-                            color: pal.textPrimary,
-                            fontWeight: FontWeight.w600)),
+                    child: Text(
+                      'من ${_accName(t.fromKind, t.fromWalletId, s)} '
+                      'إلى ${_accName(t.toKind, t.toWalletId, s)}'
+                      '${(t.note ?? '').isEmpty ? '' : ' • ${t.note}'}',
+                      style: TextStyle(
+                          color: pal.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
+                    ),
                   ),
-                  _tag(e.isOpening ? 'بداية اليوم' : 'نهاية اليوم',
-                      e.isOpening ? pal.primaryBlue : pal.success),
-                  const SizedBox(width: 8),
-                  Text(CurrencyFormatter.format(e.balance),
+                  Text(CurrencyFormatter.format(t.amount),
                       style: TextStyle(
                           color: pal.textPrimary,
                           fontWeight: FontWeight.w700)),
@@ -414,7 +615,7 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
                     visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.delete_outline,
                         size: 18, color: pal.danger),
-                    onPressed: () => _deleteEntry(e),
+                    onPressed: () => _deleteTransfer(t),
                   ),
                 ],
               ),
@@ -424,8 +625,7 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     );
   }
 
-  Widget _line(String label, double v, {bool bold = false}) {
-    final w = bold ? FontWeight.w800 : FontWeight.w500;
+  Widget _line(String label, double v) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -433,11 +633,11 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
           Expanded(
             child: Text(label,
                 style: TextStyle(
-                    color: bold ? pal.textPrimary : pal.textSecondary,
-                    fontWeight: w)),
+                    color: pal.textSecondary, fontWeight: FontWeight.w500)),
           ),
           Text(CurrencyFormatter.format(v),
-              style: TextStyle(color: pal.textPrimary, fontWeight: w)),
+              style: TextStyle(
+                  color: pal.textPrimary, fontWeight: FontWeight.w500)),
         ],
       ),
     );
@@ -456,10 +656,20 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     );
   }
 
-  Widget _opTile(Expense e, WalletDaySummary s) {
-    final names = {for (final w in s.wallets) w.wallet.id!: w.wallet.name};
-    final balances = s.balancesByExpense[e.id] ?? const <int, double>{};
-    final cash = e.cashWithdrawn;
+  Widget _srcChip(String label, bool selected, VoidCallback onTap) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  Widget _expenseTile(Expense e, CashDaySummary s) {
+    String? walletName;
+    for (final a in s.wallets) {
+      if (a.wallet!.id == e.payWalletId) walletName = a.title;
+    }
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
       radius: 14,
@@ -485,6 +695,10 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
                   ],
                 ),
               ),
+              if (!e.hasSource) ...[
+                _tag('غير محدد', pal.warning),
+                const SizedBox(width: 8),
+              ],
               Text(CurrencyFormatter.format(e.amount),
                   style: TextStyle(
                       color: pal.primaryPink,
@@ -492,22 +706,23 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
                       fontWeight: FontWeight.w700)),
             ],
           ),
-          if ((cash != null && cash > 0) || balances.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                if (cash != null && cash > 0)
-                  _tag('سحب نقدي: ${CurrencyFormatter.format(cash)}',
-                      pal.primaryBlue),
-                for (final entry in balances.entries)
-                  _tag(
-                      '${names[entry.key] ?? 'محفظة'}: ${CurrencyFormatter.format(entry.value)}',
-                      pal.success),
-              ],
-            ),
-          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              _srcChip('كاش', e.paySource == PaySource.cash,
+                  () => _setSource(e, PaySource.cash)),
+              _srcChip(
+                  e.paySource == PaySource.wallet
+                      ? (walletName ?? 'محفظة')
+                      : 'محفظة',
+                  e.paySource == PaySource.wallet,
+                  () => _setSource(e, PaySource.wallet)),
+              _srcChip('بنك', e.paySource == PaySource.bank,
+                  () => _setSource(e, PaySource.bank)),
+            ],
+          ),
         ],
       ),
     );
@@ -528,85 +743,78 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
       );
 }
 
-/// نافذة تسجيل أرصدة المحافظ يدوياً (بدون مصروف).
-class _BalancesSheet extends StatefulWidget {
+/// نافذة تحويل: كاش ← محفظة، محفظة ← كاش، بنك ← كاش.
+class _TransferSheet extends StatefulWidget {
   final AppPalette pal;
   final DateTime day;
-  final List<WalletDayEntry> wallets;
+  final List<Wallet> wallets;
+  final int direction; // 0 كاش←محفظة، 1 محفظة←كاش، 2 بنك←كاش
+  final int? walletId;
   final WalletService svc;
 
-  const _BalancesSheet({
+  const _TransferSheet({
     required this.pal,
     required this.day,
     required this.wallets,
+    required this.direction,
+    required this.walletId,
     required this.svc,
   });
 
   @override
-  State<_BalancesSheet> createState() => _BalancesSheetState();
+  State<_TransferSheet> createState() => _TransferSheetState();
 }
 
-class _BalancesSheetState extends State<_BalancesSheet> {
-  final Map<int, TextEditingController> _ctrls = {};
-  bool _opening = false;
+class _TransferSheetState extends State<_TransferSheet> {
+  late int _dir = widget.direction;
+  int? _walletId;
+  final _amountCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
   bool _saving = false;
   String? _error;
 
   AppPalette get pal => widget.pal;
 
-  // يقبل الأرقام العربية والفاصلة العشرية العربية
-  static double? _parse(String s) {
-    var t = s.trim();
-    if (t.isEmpty) return null;
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    for (var i = 0; i < arabic.length; i++) {
-      t = t.replaceAll(arabic[i], '$i');
-    }
-    t = t.replaceAll('٫', '.').replaceAll('٬', '').replaceAll(',', '');
-    return double.tryParse(t);
-  }
-
   @override
   void initState() {
     super.initState();
-    for (final w in widget.wallets) {
-      _ctrls[w.wallet.id!] = TextEditingController();
-    }
+    _walletId = widget.walletId ??
+        (widget.wallets.isEmpty ? null : widget.wallets.first.id);
   }
 
   @override
   void dispose() {
-    for (final c in _ctrls.values) {
-      c.dispose();
-    }
+    _amountCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (_saving) return;
-    final balances = <int, double>{};
-    for (final w in widget.wallets) {
-      final t = _ctrls[w.wallet.id!]?.text.trim() ?? '';
-      if (t.isEmpty) continue;
-      final v = _parse(t);
-      if (v == null || v < 0) {
-        setState(() => _error = 'رصيد ${w.wallet.name} غير صالح');
-        return;
-      }
-      balances[w.wallet.id!] = v;
+    final amount = _parseAmount(_amountCtrl.text);
+    if (amount == null || amount <= 0) {
+      setState(() => _error = 'اكتب مبلغاً صالحاً');
+      return;
     }
-    if (balances.isEmpty) {
-      setState(() => _error = 'اكتب رصيد محفظة واحدة على الأقل');
+    if (_dir != 2 && _walletId == null) {
+      setState(() => _error = 'اختر المحفظة');
       return;
     }
     setState(() {
       _saving = true;
       _error = null;
     });
-    await widget.svc.saveBalanceEntries(
+    final note = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
+    await widget.svc.addTransfer(
       day: widget.day,
-      isOpening: _opening,
-      balances: balances,
+      fromKind: _dir == 0
+          ? AccountKind.cash
+          : (_dir == 1 ? AccountKind.wallet : AccountKind.bank),
+      fromWalletId: _dir == 1 ? _walletId : null,
+      toKind: _dir == 0 ? AccountKind.wallet : AccountKind.cash,
+      toWalletId: _dir == 0 ? _walletId : null,
+      amount: amount,
+      note: note,
     );
     if (!mounted) return;
     Navigator.pop(context, true);
@@ -626,7 +834,7 @@ class _BalancesSheetState extends State<_BalancesSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('تسجيل أرصدة المحافظ',
+            Text('تحويل',
                 style: TextStyle(
                     color: pal.textPrimary,
                     fontSize: 18,
@@ -639,56 +847,68 @@ class _BalancesSheetState extends State<_BalancesSheet> {
               spacing: 8,
               children: [
                 ChoiceChip(
-                  label: const Text('الآن / نهاية اليوم'),
-                  selected: !_opening,
-                  onSelected: (_) => setState(() => _opening = false),
+                  label: const Text('كاش ← محفظة'),
+                  selected: _dir == 0,
+                  onSelected: (_) => setState(() => _dir = 0),
                 ),
                 ChoiceChip(
-                  label: const Text('بداية اليوم'),
-                  selected: _opening,
-                  onSelected: (_) => setState(() => _opening = true),
+                  label: const Text('محفظة ← كاش'),
+                  selected: _dir == 1,
+                  onSelected: (_) => setState(() => _dir = 1),
+                ),
+                ChoiceChip(
+                  label: const Text('بنك ← كاش'),
+                  selected: _dir == 2,
+                  onSelected: (_) => setState(() => _dir = 2),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              _opening
-                  ? 'رصيد بداية اليوم يُحسب كباقي أمس، ويدخل في مطابقة هذا اليوم.'
-                  : 'اكتب الرصيد الفعلي الموجود في كل محفظة الآن. اترك المحفظة فارغة إن لم تريد تسجيلها.',
-              style: TextStyle(
-                  color: pal.textMuted, fontSize: 12, height: 1.4),
+            const SizedBox(height: 12),
+            if (_dir != 2) ...[
+              DropdownButtonFormField<int>(
+                value: widget.wallets.any((w) => w.id == _walletId)
+                    ? _walletId
+                    : null,
+                dropdownColor: pal.cardElevated,
+                items: widget.wallets
+                    .map((w) =>
+                        DropdownMenuItem(value: w.id, child: Text(w.name)))
+                    .toList(),
+                onChanged: (v) => setState(() => _walletId = v),
+                decoration: const InputDecoration(
+                    hintText: 'المحفظة',
+                    prefixIcon: Icon(Icons.account_balance_wallet_outlined)),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _amountCtrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                  hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
             ),
             const SizedBox(height: 12),
-            for (final w in widget.wallets) ...[
-              TextField(
-                controller: _ctrls[w.wallet.id!],
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: w.wallet.name,
-                  hintText: w.hasRecord
-                      ? 'المسجَّل حالياً: ${CurrencyFormatter.format(w.closing)}'
-                      : 'بلا رصيد مسجَّل',
-                  prefixIcon:
-                      const Icon(Icons.account_balance_wallet_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
+            TextField(
+              controller: _noteCtrl,
+              decoration: const InputDecoration(
+                  hintText: 'ملاحظة (اختياري)', prefixIcon: Icon(Icons.notes)),
+            ),
             if (_error != null) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(_error!,
                   style: TextStyle(
                       color: pal.danger,
                       fontSize: 13,
                       fontWeight: FontWeight.w600)),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _saving ? null : _save,
-                child: const Text('حفظ الأرصدة'),
+                child: const Text('حفظ التحويل'),
               ),
             ),
           ],
