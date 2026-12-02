@@ -1,3 +1,11 @@
+/// مصدر دفع المصروف: كاش المنزل، أو محفظة، أو البنك. null = غير محدد.
+class PaySource {
+  PaySource._();
+  static const cash = 'cash';
+  static const wallet = 'wallet';
+  static const bank = 'bank';
+}
+
 class Expense {
   final int? id;
   final int? categoryId;
@@ -9,7 +17,9 @@ class Expense {
   final String? memberName;
   final String createdAt;
   final String? modifiedAt;
-  final double? cashWithdrawn; // المسحوب من النقدية في هذه العملية (اختياري)
+  final double? cashWithdrawn; // حقل قديم: المسحوب من النقدية (لم يعد يُدخل)
+  final String? paySource; // PaySource.* أو null
+  final int? payWalletId; // عند مصدر المحفظة فقط
 
   const Expense({
     this.id,
@@ -23,7 +33,14 @@ class Expense {
     required this.createdAt,
     this.modifiedAt,
     this.cashWithdrawn,
+    this.paySource,
+    this.payWalletId,
   });
+
+  /// هل مصدر الدفع محدد بالكامل؟
+  bool get hasSource =>
+      paySource != null &&
+      (paySource != PaySource.wallet || payWalletId != null);
 
   Map<String, dynamic> toMap() {
     final m = <String, dynamic>{
@@ -37,6 +54,8 @@ class Expense {
       'created_at': createdAt,
       'modified_at': modifiedAt,
       'cash_withdrawn': cashWithdrawn,
+      'pay_source': paySource,
+      'pay_wallet_id': payWalletId,
     };
     if (id != null) m['id'] = id;
     return m;
@@ -54,6 +73,8 @@ class Expense {
         createdAt: map['created_at'] as String,
         modifiedAt: map['modified_at'] as String?,
         cashWithdrawn: (map['cash_withdrawn'] as num?)?.toDouble(),
+        paySource: map['pay_source'] as String?,
+        payWalletId: map['pay_wallet_id'] as int?,
       );
 
   Map<String, dynamic> toExportJson() => {
