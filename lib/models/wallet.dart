@@ -1,3 +1,10 @@
+class AccountKind {
+  AccountKind._();
+  static const cash = 'cash';
+  static const wallet = 'wallet';
+  static const bank = 'bank';
+}
+
 class Wallet {
   final int? id;
   final String name;
@@ -18,13 +25,13 @@ class Wallet {
       );
 }
 
-/// رصيد محفظة مسجَّل يدوياً (بدون مصروف).
+/// (قديم) رصيد محفظة مسجَّل يدوياً. بقي للتوافق مع البيانات الموجودة.
 class WalletBalanceEntry {
   final int id;
   final int walletId;
-  final String date; // تاريخ اللقطة الفعلي
-  final String entryDay; // اليوم المعروض وقت التسجيل
-  final bool isOpening; // رصيد بداية اليوم؟
+  final String date;
+  final String entryDay;
+  final bool isOpening;
   final double balance;
   final String createdAt;
 
@@ -48,4 +55,48 @@ class WalletBalanceEntry {
         balance: (map['balance'] as num).toDouble(),
         createdAt: map['created_at'] as String,
       );
+}
+
+/// تحويل بين الحسابات: بنك ← كاش، كاش ← محفظة، محفظة ← كاش.
+class CashTransfer {
+  final int id;
+  final String date;
+  final String fromKind;
+  final int? fromWalletId;
+  final String toKind;
+  final int? toWalletId;
+  final double amount;
+  final String? note;
+  final String createdAt;
+
+  const CashTransfer({
+    required this.id,
+    required this.date,
+    required this.fromKind,
+    required this.fromWalletId,
+    required this.toKind,
+    required this.toWalletId,
+    required this.amount,
+    required this.note,
+    required this.createdAt,
+  });
+
+  factory CashTransfer.fromMap(Map<String, dynamic> m) => CashTransfer(
+        id: m['id'] as int,
+        date: m['date'] as String,
+        fromKind: m['from_kind'] as String,
+        fromWalletId: m['from_wallet_id'] as int?,
+        toKind: m['to_kind'] as String,
+        toWalletId: m['to_wallet_id'] as int?,
+        amount: (m['amount'] as num).toDouble(),
+        note: m['note'] as String?,
+        createdAt: m['created_at'] as String,
+      );
+}
+
+/// مصدر دفع (يُستخدم لاقتراح المصدر وقراءته).
+class PayChoice {
+  final String? source;
+  final int? walletId;
+  const PayChoice(this.source, this.walletId);
 }
