@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -44,6 +44,15 @@ class DatabaseHelper {
       // نوع الاحتساب في سيناريو «حسب وتيرتك»: التصنيفات الحالية تبقى «يتكرر بوتيرة»
       await db.execute(
           "ALTER TABLE expense_categories ADD COLUMN pace_mode TEXT DEFAULT 'pace'");
+    }
+    if (oldVersion < 6) {
+      // مصدر دفع المصروف (كاش/محفظة/بنك) + التحويلات + نقاط بداية الأرصدة.
+      // المصروفات الحالية تبقى «غير محدد المصدر» ولا يُخمَّن لها مصدر.
+      await db.execute('ALTER TABLE expenses ADD COLUMN pay_source TEXT');
+      await db.execute('ALTER TABLE expenses ADD COLUMN pay_wallet_id INTEGER');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_expense_pay ON expenses(pay_source, date)');
+      await _createCashFlowTables(db);
     }
   }
 
@@ -92,6 +101,7 @@ class DatabaseHelper {
 
   // date = تاريخ اللقطة الفعلي (بداية اليوم تُحفظ بتاريخ اليوم السابق)
   // entry_day = اليوم الذي كان معروضاً في الشاشة وقت التسجيل
+  // (قديم: لم يعد يُستخدم في الشاشة الجديدة، وبياناته باقية)
   Future<void> _createWalletBalanceEntriesTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS wallet_balance_entries (
@@ -107,6 +117,41 @@ class DatabaseHelper {
     ''');
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_wbe_wallet_date ON wallet_balance_entries(wallet_id, date)');
+  }
+
+  // التحويلات بين الحسابات (بنك ← كاش، كاش ← محفظة، محفظة ← كاش)
+  // ونقاط بداية الأرصدة: balance = رصيد الحساب في نهاية اليوم date
+  Future<void> _createCashFlowTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_transfers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        from_kind TEXT NOT NULL,
+        from_wallet_id INTEGER,
+        to_kind TEXT NOT NULL,
+        to_wallet_id INTEGER,
+        amount REAL NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (from_wallet_id) REFERENCES wallets(id) ON DELETE CASCADE,
+        FOREIGN KEY (to_wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_transfer_date ON cash_transfers(date)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS balance_checkpoints (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_kind TEXT NOT NULL,
+        wallet_id INTEGER,
+        date TEXT NOT NULL,
+        balance REAL NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_cp_account ON balance_checkpoints(account_kind, wallet_id, date)');
   }
 
   Future<void> _createInventoriesTable(Database db) async {
@@ -198,12 +243,15 @@ class DatabaseHelper {
         created_at TEXT NOT NULL,
         modified_at TEXT,
         cash_withdrawn REAL,
+        pay_source TEXT,
+        pay_wallet_id INTEGER,
         FOREIGN KEY (category_id) REFERENCES expense_categories(id) ON DELETE SET NULL
       )
     ''');
     await db.execute('CREATE INDEX idx_expense_date ON expenses(date)');
     await db.execute('CREATE INDEX idx_expense_category ON expenses(category_id)');
     await db.execute('CREATE INDEX idx_expense_uuid ON expenses(uuid)');
+    await db.execute('CREATE INDEX idx_expense_pay ON expenses(pay_source, date)');
 
     await db.execute('''
       CREATE TABLE import_log (
@@ -218,6 +266,7 @@ class DatabaseHelper {
     await _createInventoriesTable(db);
     await _createWalletTables(db);
     await _createWalletBalanceEntriesTable(db);
+    await _createCashFlowTables(db);
 
     final now = DateTime.now().toIso8601String();
     for (int i = 0; i < AppConstants.defaultCategories.length; i++) {
@@ -452,6 +501,8 @@ class DatabaseHelper {
       'wallets': await db.query('wallets'),
       'expense_wallet_balances': await db.query('expense_wallet_balances'),
       'wallet_balance_entries': await db.query('wallet_balance_entries'),
+      'cash_transfers': await db.query('cash_transfers'),
+      'balance_checkpoints': await db.query('balance_checkpoints'),
       'backup_date': DateTime.now().toIso8601String(),
     };
   }
