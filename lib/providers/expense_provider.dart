@@ -70,8 +70,8 @@ class ExpenseProvider extends ChangeNotifier {
     required DateTime date,
     String? note,
     String? memberName,
-    double? cashWithdrawn,
-    Map<int, double>? walletBalances,
+    String? paySource,
+    int? payWalletId,
   }) async {
     final id = await _service.addExpense(
       categoryId: categoryId,
@@ -80,10 +80,9 @@ class ExpenseProvider extends ChangeNotifier {
       date: date,
       note: note,
       memberName: memberName,
-      cashWithdrawn: cashWithdrawn,
     );
-    if (walletBalances != null && walletBalances.isNotEmpty) {
-      await WalletService().saveBalances(id, walletBalances);
+    if (paySource != null) {
+      await WalletService().setExpenseSource(id, paySource, payWalletId);
     }
     await load(_payDay);
     return _capStatuses[categoryId];
@@ -94,14 +93,8 @@ class ExpenseProvider extends ChangeNotifier {
     await load(_payDay);
   }
 
-  Future<void> updateExpense(
-    Expense e, {
-    Map<int, double>? walletBalances,
-  }) async {
+  Future<void> updateExpense(Expense e) async {
     await _service.updateExpense(e);
-    if (walletBalances != null && e.id != null) {
-      await WalletService().saveBalances(e.id!, walletBalances);
-    }
     await load(_payDay);
   }
 }
