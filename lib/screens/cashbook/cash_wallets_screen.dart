@@ -281,13 +281,6 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
             ),
     );
   }
-
-  Widget _dateBar() {
-    return GlassCard(
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: Row(
-        children: [
   Widget _dateBar() {
     return GlassCard(
       radius: 16,
