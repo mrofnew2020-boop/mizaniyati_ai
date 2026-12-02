@@ -1,74 +1,93 @@
+import 'package:sqflite/sqflite.dart';
+
 import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../models/expense.dart';
 import '../models/wallet.dart';
 
-/// وضع محفظة واحدة في يوم معيّن.
-class WalletDayEntry {
-  final Wallet wallet;
-  final double opening; // آخر رصيد معروف قبل اليوم (0 إن لم يوجد)
-  final double closing; // آخر رصيد معروف حتى نهاية اليوم (0 إن لم يوجد)
-  final bool hasRecord; // هل سُجّل لها أي رصيد حتى هذا اليوم؟
-  final bool recordedToday; // هل سُجّل رصيدها في اليوم نفسه؟
+/// وضع حساب واحد (كاش المنزل أو محفظة) في يوم معيّن.
+class AccountDay {
+  final String kind; // AccountKind.cash أو AccountKind.wallet
+  final Wallet? wallet;
+  final bool hasBase; // هل أُدخل رصيد سابق (نقطة بداية)؟
+  final double opening;
+  final double transfersIn;
+  final double transfersOut;
+  final double spent;
+  final List<Expense> expenses;
 
-  const WalletDayEntry({
+  const AccountDay({
+    required this.kind,
     required this.wallet,
+    required this.hasBase,
     required this.opening,
-    required this.closing,
-    required this.hasRecord,
-    required this.recordedToday,
+    required this.transfersIn,
+    required this.transfersOut,
+    required this.spent,
+    required this.expenses,
   });
 
-  /// الرصيد مرحّل من يوم سابق (لم يُسجَّل اليوم).
-  bool get carried => hasRecord && !recordedToday;
+  String get title => wallet?.name ?? 'كاش المنزل';
+
+  /// الباقي = السابق + الوارد − الصادر − المصروفات
+  double get closing => WalletService.round2(
+      opening + transfersIn - transfersOut - spent);
+
+  bool get negative => closing < -0.005;
 }
 
-/// ملخص يوم واحد: المسحوب والمنصرف وأرصدة المحافظ والفرق غير المفسَّر.
-class WalletDaySummary {
+class CashDaySummary {
   final DateTime day;
-  final double withdrawn;
-  final double spent;
-  final List<WalletDayEntry> wallets;
+  final AccountDay cash;
+  final List<AccountDay> wallets;
   final List<Expense> expenses;
-  final Map<int, Map<int, double>> balancesByExpense; // expenseId -> walletId -> رصيد
-  final List<WalletBalanceEntry> balanceEntries; // أرصدة مسجَّلة يدوياً لهذا اليوم
+  final List<CashTransfer> transfers;
 
-  const WalletDaySummary({
+  const CashDaySummary({
     required this.day,
-    required this.withdrawn,
-    required this.spent,
+    required this.cash,
     required this.wallets,
     required this.expenses,
-    required this.balancesByExpense,
-    required this.balanceEntries,
+    required this.transfers,
   });
 
-  double get openingTotal =>
-      WalletService.round2(wallets.fold(0.0, (s, w) => s + w.opening));
-  double get closingTotal =>
-      WalletService.round2(wallets.fold(0.0, (s, w) => s + w.closing));
+  double _sumBy(bool Function(Expense) test) => WalletService.round2(
+      expenses.where(test).fold(0.0, (s, e) => s + e.amount));
 
-  /// المتوقع في المحافظ = باقي أمس + مسحوب اليوم − منصرف اليوم
-  double get expectedTotal =>
-      WalletService.round2(openingTotal + withdrawn - spent);
+  List<Expense> get unspecified =>
+      expenses.where((e) => !e.hasSource).toList();
+  double get unspecifiedTotal => _sumBy((e) => !e.hasSource);
+  double get spentCash => _sumBy((e) => e.paySource == PaySource.cash);
+  double get spentWallets =>
+      _sumBy((e) => e.paySource == PaySource.wallet && e.hasSource);
+  double get spentBank => _sumBy((e) => e.paySource == PaySource.bank);
 
-  /// الفرق غير المفسَّر = المتوقع − الفعلي المسجَّل.
-  /// موجب: منصرف غير مسجَّل أو نقص. سالب: زيادة غير مسجَّلة.
-  double get difference => WalletService.round2(expectedTotal - closingTotal);
-
-  bool get anyRecordedToday => wallets.any((w) => w.recordedToday);
+  /// المسحوب بالطريقة القديمة (للعلم فقط)
+  double get legacyWithdrawn => WalletService.round2(
+      expenses.fold(0.0, (s, e) => s + (e.cashWithdrawn ?? 0)));
 }
 
-class _Snap {
+class _Net {
+  final double inn;
+  final double out;
+  final double spent;
+  const _Net(this.inn, this.out, this.spent);
+}
+
+class _Cp {
   final double balance;
   final String date;
-  const _Snap(this.balance, this.date);
+  const _Cp(this.balance, this.date);
 }
 
 class WalletService {
   final _db = DatabaseHelper.instance;
 
+  static const _beginning = '0000-01-01';
+
   static double round2(double v) => (v * 100).round() / 100;
+
+  static String _dbDay(DateTime d) => DateHelper.toDbDate(d);
 
   Future<List<Wallet>> getWallets() async {
     final db = await _db.database;
@@ -82,152 +101,234 @@ class WalletService {
         where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<Map<int, double>> getBalancesForExpense(int expenseId) async {
-    final db = await _db.database;
-    final rows = await db.query('expense_wallet_balances',
-        where: 'expense_id = ?', whereArgs: [expenseId]);
-    return {
-      for (final r in rows)
-        r['wallet_id'] as int: (r['balance'] as num).toDouble(),
-    };
+  // ===== الحسابات =====
+
+  Future<double> _sum(Database db, String sql, List<Object?> args) async {
+    final r = await db.rawQuery(sql, args);
+    return (r.first['t'] as num?)?.toDouble() ?? 0;
   }
 
-  /// يستبدل أرصدة المحافظ المسجّلة لعملية معيّنة بالقيم الجديدة.
-  Future<void> saveBalances(int expenseId, Map<int, double> balances) async {
-    final db = await _db.database;
-    await db.transaction((txn) async {
-      await txn.delete('expense_wallet_balances',
-          where: 'expense_id = ?', whereArgs: [expenseId]);
-      for (final e in balances.entries) {
-        await txn.insert('expense_wallet_balances', {
-          'expense_id': expenseId,
-          'wallet_id': e.key,
-          'balance': e.value,
-        });
-      }
-    });
+  /// صافي حركة حساب في الفترة (after، upTo] بالتواريخ كنص yyyy-MM-dd.
+  Future<_Net> _net(Database db, String kind, int? walletId, String after,
+      String upTo) async {
+    if (kind == AccountKind.cash) {
+      final inn = await _sum(
+          db,
+          "SELECT SUM(amount) AS t FROM cash_transfers "
+          "WHERE to_kind = 'cash' AND date > ? AND date <= ?",
+          [after, upTo]);
+      final out = await _sum(
+          db,
+          "SELECT SUM(amount) AS t FROM cash_transfers "
+          "WHERE from_kind = 'cash' AND date > ? AND date <= ?",
+          [after, upTo]);
+      final spent = await _sum(
+          db,
+          "SELECT SUM(amount) AS t FROM expenses "
+          "WHERE pay_source = 'cash' AND date > ? AND date <= ?",
+          [after, upTo]);
+      return _Net(inn, out, spent);
+    }
+    final inn = await _sum(
+        db,
+        "SELECT SUM(amount) AS t FROM cash_transfers "
+        "WHERE to_kind = 'wallet' AND to_wallet_id = ? AND date > ? AND date <= ?",
+        [walletId, after, upTo]);
+    final out = await _sum(
+        db,
+        "SELECT SUM(amount) AS t FROM cash_transfers "
+        "WHERE from_kind = 'wallet' AND from_wallet_id = ? AND date > ? AND date <= ?",
+        [walletId, after, upTo]);
+    final spent = await _sum(
+        db,
+        "SELECT SUM(amount) AS t FROM expenses "
+        "WHERE pay_source = 'wallet' AND pay_wallet_id = ? AND date > ? AND date <= ?",
+        [walletId, after, upTo]);
+    return _Net(inn, out, spent);
   }
 
-  /// يسجّل أرصدة محافظ يدوياً دون مصروف.
-  /// isOpening = true: رصيد بداية [day] (يُحفظ بتاريخ اليوم السابق فيُحسب كباقي أمس).
-  /// isOpening = false: رصيد الآن / نهاية [day].
-  /// تسجيل محفظة نفسها في اليوم والنوع نفسيهما يستبدل التسجيل السابق.
-  Future<void> saveBalanceEntries({
-    required DateTime day,
-    required bool isOpening,
-    required Map<int, double> balances,
-  }) async {
-    final db = await _db.database;
-    final entryDay = DateHelper.toDbDate(day);
-    final effective = isOpening
-        ? DateHelper.toDbDate(DateTime(day.year, day.month, day.day - 1))
-        : entryDay;
-    final now = DateTime.now().toIso8601String();
-    await db.transaction((txn) async {
-      for (final e in balances.entries) {
-        await txn.delete('wallet_balance_entries',
-            where: 'wallet_id = ? AND entry_day = ? AND is_opening = ?',
-            whereArgs: [e.key, entryDay, isOpening ? 1 : 0]);
-        await txn.insert('wallet_balance_entries', {
-          'wallet_id': e.key,
-          'date': effective,
-          'entry_day': entryDay,
-          'is_opening': isOpening ? 1 : 0,
-          'balance': e.value,
-          'created_at': now,
-        });
-      }
-    });
-  }
-
-  Future<void> deleteBalanceEntry(int id) async {
-    final db = await _db.database;
-    await db.delete('wallet_balance_entries',
-        where: 'id = ?', whereArgs: [id]);
-  }
-
-  // آخر رصيد مسجّل للمحفظة حتى تاريخ معيّن (شاملاً أو غير شامل)،
-  // من أرصدة المصروفات ومن الأرصدة اليدوية معاً.
-  Future<_Snap?> _latest(int walletId, String date,
-      {required bool inclusive}) async {
-    final db = await _db.database;
-    final op = inclusive ? '<=' : '<';
-    final rows = await db.rawQuery(
-      'SELECT balance, date FROM ('
-      'SELECT b.balance AS balance, e.date AS date, e.created_at AS created_at, '
-      'e.id AS rid, 0 AS src '
-      'FROM expense_wallet_balances b JOIN expenses e ON e.id = b.expense_id '
-      'WHERE b.wallet_id = ? AND e.date $op ? '
-      'UNION ALL '
-      'SELECT balance, date, created_at, id AS rid, 1 AS src '
-      'FROM wallet_balance_entries WHERE wallet_id = ? AND date $op ?'
-      ') ORDER BY date DESC, created_at DESC, src DESC, rid DESC LIMIT 1',
-      [walletId, date, walletId, date],
-    );
+  /// آخر نقطة بداية للحساب بتاريخ ≤ upTo (رصيده في نهاية ذلك اليوم).
+  Future<_Cp?> _checkpoint(
+      Database db, String kind, int? walletId, String upTo) async {
+    final rows = walletId == null
+        ? await db.query('balance_checkpoints',
+            where: 'account_kind = ? AND wallet_id IS NULL AND date <= ?',
+            whereArgs: [kind, upTo],
+            orderBy: 'date DESC, id DESC',
+            limit: 1)
+        : await db.query('balance_checkpoints',
+            where: 'account_kind = ? AND wallet_id = ? AND date <= ?',
+            whereArgs: [kind, walletId, upTo],
+            orderBy: 'date DESC, id DESC',
+            limit: 1);
     if (rows.isEmpty) return null;
-    return _Snap(
-        (rows.first['balance'] as num).toDouble(), rows.first['date'] as String);
+    return _Cp((rows.first['balance'] as num).toDouble(),
+        rows.first['date'] as String);
   }
 
-  Future<WalletDaySummary> daySummary(DateTime day) async {
+  Future<AccountDay> _account(Database db, String kind, Wallet? wallet,
+      String day, String before, List<Expense> dayExpenses) async {
+    final wid = wallet?.id;
+    final cp = await _checkpoint(db, kind, wid, before);
+    final pre = await _net(db, kind, wid, cp?.date ?? _beginning, before);
+    final opening =
+        round2((cp?.balance ?? 0) + pre.inn - pre.out - pre.spent);
+    final today = await _net(db, kind, wid, before, day);
+    final mine = dayExpenses.where((e) {
+      if (kind == AccountKind.cash) return e.paySource == PaySource.cash;
+      return e.paySource == PaySource.wallet && e.payWalletId == wid;
+    }).toList();
+    return AccountDay(
+      kind: kind,
+      wallet: wallet,
+      hasBase: cp != null,
+      opening: opening,
+      transfersIn: round2(today.inn),
+      transfersOut: round2(today.out),
+      spent: round2(today.spent),
+      expenses: mine,
+    );
+  }
+
+  Future<CashDaySummary> daySummary(DateTime day) async {
     final db = await _db.database;
-    final d = DateHelper.toDbDate(day);
+    final d = _dbDay(day);
+    final before = _dbDay(DateTime(day.year, day.month, day.day - 1));
 
     final expRows = await db.query('expenses',
         where: 'date = ?', whereArgs: [d], orderBy: 'created_at DESC');
     final expenses = expRows.map(Expense.fromMap).toList();
 
-    double spent = 0;
-    double withdrawn = 0;
-    for (final e in expenses) {
-      spent += e.amount;
-      withdrawn += e.cashWithdrawn ?? 0;
+    final cash =
+        await _account(db, AccountKind.cash, null, d, before, expenses);
+    final wallets = <AccountDay>[];
+    for (final w in await getWallets()) {
+      wallets.add(
+          await _account(db, AccountKind.wallet, w, d, before, expenses));
     }
 
-    final wallets = await getWallets();
-    final entries = <WalletDayEntry>[];
-    for (final w in wallets) {
-      final before = await _latest(w.id!, d, inclusive: false);
-      final upTo = await _latest(w.id!, d, inclusive: true);
-      entries.add(WalletDayEntry(
-        wallet: w,
-        opening: before?.balance ?? 0,
-        closing: upTo?.balance ?? 0,
-        hasRecord: upTo != null,
-        recordedToday: upTo != null && upTo.date == d,
-      ));
-    }
+    final trRows = await db.query('cash_transfers',
+        where: 'date = ?', whereArgs: [d], orderBy: 'id ASC');
 
-    final byExpense = <int, Map<int, double>>{};
-    final ids = expenses.where((e) => e.id != null).map((e) => e.id!).toList();
-    if (ids.isNotEmpty) {
-      final marks = List.filled(ids.length, '?').join(',');
-      final rows = await db.rawQuery(
-        'SELECT expense_id, wallet_id, balance FROM expense_wallet_balances '
-        'WHERE expense_id IN ($marks)',
-        ids,
-      );
-      for (final r in rows) {
-        final eid = r['expense_id'] as int;
-        byExpense.putIfAbsent(eid, () => {})[r['wallet_id'] as int] =
-            (r['balance'] as num).toDouble();
-      }
-    }
-
-    final manualRows = await db.query('wallet_balance_entries',
-        where: 'entry_day = ?',
-        whereArgs: [d],
-        orderBy: 'is_opening DESC, created_at ASC');
-    final manual = manualRows.map(WalletBalanceEntry.fromMap).toList();
-
-    return WalletDaySummary(
+    return CashDaySummary(
       day: day,
-      withdrawn: round2(withdrawn),
-      spent: round2(spent),
-      wallets: entries,
+      cash: cash,
+      wallets: wallets,
       expenses: expenses,
-      balancesByExpense: byExpense,
-      balanceEntries: manual,
+      transfers: trRows.map(CashTransfer.fromMap).toList(),
     );
+  }
+
+  // ===== الرصيد السابق (نقطة بداية) =====
+
+  /// يضبط رصيد الحساب في نهاية اليوم السابق لـ [day] فيصير هو «الرصيد السابق».
+  Future<void> setOpeningBalance({
+    required DateTime day,
+    required String kind,
+    int? walletId,
+    required double balance,
+  }) async {
+    final db = await _db.database;
+    final cpDate = _dbDay(DateTime(day.year, day.month, day.day - 1));
+    await db.transaction((txn) async {
+      if (walletId == null) {
+        await txn.delete('balance_checkpoints',
+            where: 'account_kind = ? AND wallet_id IS NULL AND date = ?',
+            whereArgs: [kind, cpDate]);
+      } else {
+        await txn.delete('balance_checkpoints',
+            where: 'account_kind = ? AND wallet_id = ? AND date = ?',
+            whereArgs: [kind, walletId, cpDate]);
+      }
+      await txn.insert('balance_checkpoints', {
+        'account_kind': kind,
+        'wallet_id': walletId,
+        'date': cpDate,
+        'balance': balance,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
+  // ===== التحويلات =====
+
+  Future<void> addTransfer({
+    required DateTime day,
+    required String fromKind,
+    int? fromWalletId,
+    required String toKind,
+    int? toWalletId,
+    required double amount,
+    String? note,
+  }) async {
+    final db = await _db.database;
+    await db.insert('cash_transfers', {
+      'date': _dbDay(day),
+      'from_kind': fromKind,
+      'from_wallet_id': fromWalletId,
+      'to_kind': toKind,
+      'to_wallet_id': toWalletId,
+      'amount': amount,
+      'note': note,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> deleteTransfer(int id) async {
+    final db = await _db.database;
+    await db.delete('cash_transfers', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ===== مصدر دفع المصروف =====
+
+  Future<void> setExpenseSource(
+      int expenseId, String? source, int? walletId) async {
+    final db = await _db.database;
+    await db.update(
+      'expenses',
+      {
+        'pay_source': source,
+        'pay_wallet_id': source == PaySource.wallet ? walletId : null,
+      },
+      where: 'id = ?',
+      whereArgs: [expenseId],
+    );
+  }
+
+  /// يجعل كل مصروفات اليوم غير المحددة المصدر «بنك». يرجع عددها.
+  Future<int> allUnspecifiedToBank(DateTime day) async {
+    final db = await _db.database;
+    return db.rawUpdate(
+      "UPDATE expenses SET pay_source = 'bank', pay_wallet_id = NULL "
+      "WHERE date = ? AND (pay_source IS NULL OR "
+      "(pay_source = 'wallet' AND pay_wallet_id IS NULL))",
+      [_dbDay(day)],
+    );
+  }
+
+  Future<PayChoice?> getExpenseSource(int expenseId) async {
+    final db = await _db.database;
+    final rows = await db.query('expenses',
+        columns: ['pay_source', 'pay_wallet_id'],
+        where: 'id = ?',
+        whereArgs: [expenseId],
+        limit: 1);
+    if (rows.isEmpty) return null;
+    return PayChoice(
+        rows.first['pay_source'] as String?, rows.first['pay_wallet_id'] as int?);
+  }
+
+  /// آخر مصدر دفع استُخدم لهذا التصنيف (لاقتراحه تلقائياً).
+  Future<PayChoice?> lastSourceForCategory(int categoryId) async {
+    final db = await _db.database;
+    final rows = await db.query('expenses',
+        columns: ['pay_source', 'pay_wallet_id'],
+        where: 'category_id = ? AND pay_source IS NOT NULL',
+        whereArgs: [categoryId],
+        orderBy: 'date DESC, created_at DESC',
+        limit: 1);
+    if (rows.isEmpty) return null;
+    return PayChoice(
+        rows.first['pay_source'] as String?, rows.first['pay_wallet_id'] as int?);
   }
 }
