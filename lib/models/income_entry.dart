@@ -6,6 +6,7 @@ class IncomeEntry {
   final String date;
   final String? note;
   final String createdAt;
+  final String? dest; // 'bank' أو 'cash'، وnull (دخل قديم) يُعتبر بنكاً
 
   const IncomeEntry({
     this.id,
@@ -15,6 +16,7 @@ class IncomeEntry {
     required this.date,
     this.note,
     required this.createdAt,
+    this.dest,
   });
 
   Map<String, dynamic> toMap() {
@@ -25,6 +27,7 @@ class IncomeEntry {
       'date': date,
       'note': note,
       'created_at': createdAt,
+      'dest': dest,
     };
     if (id != null) m['id'] = id;
     return m;
@@ -38,5 +41,6 @@ class IncomeEntry {
         date: map['date'] as String,
         note: map['note'] as String?,
         createdAt: map['created_at'] as String,
+        dest: map['dest'] as String?,
       );
 }
