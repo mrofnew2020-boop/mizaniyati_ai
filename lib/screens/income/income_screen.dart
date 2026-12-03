@@ -102,7 +102,8 @@ class IncomeScreen extends StatelessWidget {
                 style: TextStyle(color: pal.textPrimary,
                   fontWeight: FontWeight.w600)),
               subtitle: Text(
-                DateHelper.formatArabic(DateTime.parse(e.date)),
+                '${DateHelper.formatArabic(DateTime.parse(e.date))}'
+                '${e.dest == 'cash' ? ' · إلى الكاش' : ' · إلى البنك'}',
                 style: TextStyle(color: pal.textMuted, fontSize: 12)),
               trailing: Text(CurrencyFormatter.formatShort(e.amount),
                 style: TextStyle(color: pal.success,
@@ -191,8 +192,7 @@ class IncomeScreen extends StatelessWidget {
           ),
         ) ?? false;
   }
-
-  Future<void> _addSource(BuildContext context) async {
+    Future<void> _addSource(BuildContext context) async {
     final pal = context.palette;
     final nameCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
@@ -265,6 +265,7 @@ class IncomeScreen extends StatelessWidget {
     final amountCtrl = TextEditingController(
       text: sel.defaultAmount?.toStringAsFixed(0) ?? '');
     DateTime date = DateTime.now();
+    String dest = 'bank'; // وجهة الدخل: الافتراضي البنك
 
     await showDialog(
       context: context,
@@ -306,6 +307,28 @@ class IncomeScreen extends StatelessWidget {
                   child: Text(DateHelper.formatArabic(date),
                     style: TextStyle(color: pal.textPrimary))),
               ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('يدخل هذا الدخل إلى',
+                  style: TextStyle(color: pal.textMuted, fontSize: 12)),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('البنك'),
+                    selected: dest == 'bank',
+                    onSelected: (_) => setS(() => dest = 'bank'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('الكاش'),
+                    selected: dest == 'cash',
+                    onSelected: (_) => setS(() => dest = 'cash'),
+                  ),
+                ],
+              ),
             ],
           ),
           actions: [
@@ -317,7 +340,8 @@ class IncomeScreen extends StatelessWidget {
                 await ctx.read<IncomeProvider>().addEntry(IncomeEntry(
                   sourceId: sel.id, sourceNameSnapshot: sel.name,
                   amount: a, date: DateHelper.toDbDate(date),
-                  createdAt: DateTime.now().toIso8601String()));
+                  createdAt: DateTime.now().toIso8601String(),
+                  dest: dest));
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('حفظ')),
