@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import '../../core/theme/glass.dart';
 import '../../core/db/database_helper.dart';
 import '../../core/utils/category_style.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/daily_budget.dart';
 import '../../core/utils/date_helper.dart';
 import '../../models/expense.dart';
 import '../../providers/app_state.dart';
@@ -30,8 +32,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  List<AlertItem> _alerts = [];
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  List<AlertItem> _alerts = []; // تنبيهات قاعدة البيانات (الدخل/السقوف...)
+  List<AlertItem> _visibleAlerts = []; // الكل بما فيها تنبيه الميزانية اليومية
+  Timer? _dataDebounce;
+  ExpenseProvider? _expProv;
+  IncomeProvider? _incProv;
   bool _initialLoad = true;
   DateTime? _firstFixedDate; // يُستخدم فقط في الحساب القديم
 
@@ -41,7 +47,40 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadAll();
+      // أي إضافة/تعديل/حذف للدخل أو المصروف من أي شاشة يُحدّث التنبيهات
+      if (!mounted) return;
+      _expProv = context.read<ExpenseProvider>()..addListener(_onDataChanged);
+      _incProv = context.read<IncomeProvider>()..addListener(_onDataChanged);
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _dataDebounce?.cancel();
+    _expProv?.removeListener(_onDataChanged);
+    _incProv?.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  /// عند عودة التطبيق من الخلفية (قد يكون اليوم أو الفترة تغيّر).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_initialLoad) {
+      _loadAll();
+    }
+  }
+
+  void _onDataChanged() {
+    _dataDebounce?.cancel();
+    _dataDebounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      _firstFixedDate = await DatabaseHelper.instance.getFirstFixedIncomeDate();
+      await _refreshAlerts();
+    });
   }
 
   Future<void> _loadAll() async {
@@ -61,31 +100,31 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _initialLoad = false);
   }
 
-  /// الميزانية اليومية الآمنة: (صافي الفترة) ÷ (الأيام المتبقية).
-  /// يرجع null إذا تعذّر الحساب (في الوضع القديم عند عدم وجود دخل ثابت).
-  ({double budget, int remaining, int total})? _budgetInfo({
-    required int payDay,
-    required bool untilPeriodEnd,
-    required double income,
-    required double expense,
-  }) {
-    final net = income - expense;
-    if (untilPeriodEnd) {
-      final now = DateTime.now();
-      final today = DateTime.utc(now.year, now.month, now.day);
-      final (ps, pe) = DateHelper.currentPeriod(payDay);
-      final start = DateTime.utc(ps.year, ps.month, ps.day);
-      final end = DateTime.utc(pe.year, pe.month, pe.day);
-      int remaining = end.difference(today).inDays + 1; // يشمل اليوم الحالي
-      if (remaining < 1) remaining = 1;
-      final total = end.difference(start).inDays + 1;
-      return (budget: net / remaining, remaining: remaining, total: total);
-    }
-    final first = _firstFixedDate;
-    if (first == null) return null;
-    int remaining = 30 - DateTime.now().difference(first).inDays;
-    if (remaining <= 0) remaining = 1;
-    return (budget: net / remaining, remaining: remaining, total: 30);
+  /// الميزانية اليومية الآمنة وبياناتها (مصروف اليوم وميزانية بداية اليوم).
+  DailyBudgetInfo? _dailyInfo(
+      AppState appState, double income, ExpenseProvider expense) {
+    final spentToday =
+        DailyBudgetCalculator.spentOn(expense.periodExpenses, DateTime.now());
+    return DailyBudgetCalculator.compute(
+      payDay: appState.payDay,
+      untilPeriodEnd: appState.budgetUntilPeriodEnd,
+      income: income,
+      periodExpense: expense.periodTotal,
+      spentToday: spentToday,
+      firstFixedDate: _firstFixedDate,
+    );
+  }
+
+  /// يدمج تنبيه الميزانية اليومية مع باقي التنبيهات مرتبةً حسب الخطورة.
+  List<AlertItem> _mergeAlerts(AlertItem? daily) {
+    final all = [if (daily != null) daily, ..._alerts];
+    // فرز مستقر: الأخطر أولاً مع بقاء الترتيب الأصلي للمتساوي
+    final indexed = all.asMap().entries.toList()
+      ..sort((a, b) {
+        final c = b.value.severity.index.compareTo(a.value.severity.index);
+        return c != 0 ? c : a.key.compareTo(b.key);
+      });
+    return indexed.map((e) => e.value).toList();
   }
 
   Future<void> _refreshAlerts() async {
@@ -100,12 +139,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final income = context.watch<IncomeProvider>().periodTotal;
     final expense = context.watch<ExpenseProvider>();
     final isManager = appState.isManager;
-    final budgetInfo = _budgetInfo(
-      payDay: appState.payDay,
-      untilPeriodEnd: appState.budgetUntilPeriodEnd,
-      income: income,
-      expense: expense.periodTotal,
-    );
+    final budgetInfo = _dailyInfo(appState, income, expense);
+    final alerts = _mergeAlerts(DailyBudgetCalculator.alert(budgetInfo));
+    _visibleAlerts = alerts;
     
     final imagePath = profileProvider.profile?.imagePath;
 
@@ -133,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          if (_alerts.isNotEmpty)
+          if (alerts.isNotEmpty)
             IconButton(
               icon: Stack(
                 clipBehavior: Clip.none,
@@ -146,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(
                         color: p.primaryPink, shape: BoxShape.circle),
                       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                      child: Text('${_alerts.length}',
+                      child: Text('${alerts.length}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.white,
                           fontSize: 9, fontWeight: FontWeight.bold)),
@@ -234,6 +270,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
+                                          if (budgetInfo.spentToday > 0 && budgetInfo.startOfDayBudget > 0) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'صرفت اليوم ${CurrencyFormatter.formatShort(budgetInfo.spentToday)} من ${CurrencyFormatter.formatShort(budgetInfo.startOfDayBudget)}',
+                                              style: TextStyle(
+                                                color: DailyBudgetCalculator.level(budgetInfo) == 2
+                                                    ? p.danger
+                                                    : DailyBudgetCalculator.level(budgetInfo) == 1
+                                                        ? p.warning
+                                                        : p.textMuted,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -255,11 +305,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 16),
                     const SpendingTrendCard(),
-                    if (_alerts.isNotEmpty) ...[
+                    if (alerts.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       Text('التنبيهات', style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
-                      ..._alerts.take(3).map(_alertCard),
+                      ...alerts.take(3).map(_alertCard),
                     ],
                     const SizedBox(height: 24),
                     Row(
@@ -411,7 +461,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text('كل التنبيهات', style: TextStyle(color: p.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
-            ..._alerts.map(_alertCard),
+            ..._visibleAlerts.map(_alertCard),
           ],
         ),
       ),
@@ -419,6 +469,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showQuickAdd(BuildContext context) async {
+    final appState = context.read<AppState>();
+    final levelBefore = DailyBudgetCalculator.level(_dailyInfo(
+        appState, context.read<IncomeProvider>().periodTotal,
+        context.read<ExpenseProvider>()));
     final result = await ExpenseEntrySheet.show(context);
     if (result == null || !mounted) return;
     await _loadAll();
@@ -427,6 +481,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: p.warning,
         content: Text('تنبيه: تجاوزت سقف ${result.categoryName} — الفائض ${(status.currentTotal - status.cap).toStringAsFixed(0)} ج.م')));
+    }
+    if (!mounted) return;
+    // تنبيه فوري إذا عبر مصروف اليوم عتبة الميزانية اليومية بهذه العملية
+    final infoAfter = _dailyInfo(
+        context.read<AppState>(), context.read<IncomeProvider>().periodTotal,
+        context.read<ExpenseProvider>());
+    if (DailyBudgetCalculator.level(infoAfter) > levelBefore) {
+      final a = DailyBudgetCalculator.alert(infoAfter)!;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor:
+            a.severity == AlertSeverity.danger ? p.danger : p.warning,
+        content: Text('${a.title} — ${a.message}')));
     }
   }
 }
