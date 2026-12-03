@@ -27,9 +27,10 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final _svc = InventoryService();
-  final _cashCtrl = TextEditingController();
+  final _homeCtrl = TextEditingController();
   final _bankCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
+  final Map<int, TextEditingController> _walletCtrls = {};
 
   DateTime _day = _today();
   InventoryCalc? _calc;
@@ -45,21 +46,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return DateTime(n.year, n.month, n.day);
   }
 
+  static String _fmt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(reset: true);
   }
 
   @override
   void dispose() {
-    _cashCtrl.dispose();
+    _homeCtrl.dispose();
     _bankCtrl.dispose();
     _reasonCtrl.dispose();
+    for (final c in _walletCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _load({bool spinner = true}) async {
+  /// reset = true: تفريغ الحقول وإعادة تعبئة المحافظ من شاشة النقدية
+  /// (عند فتح الشاشة أو تغيير اليوم أو بعد الحفظ).
+  Future<void> _load({bool spinner = true, bool reset = false}) async {
     if (spinner) setState(() => _loading = true);
     final calc = await _svc.calculate(_day);
     final hist = await _svc.getAll();
@@ -68,7 +77,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _calc = calc;
       _history = hist;
       _loading = false;
+      if (reset) {
+        _resetInputs(calc);
+      } else {
+        _syncWalletCtrls(calc);
+      }
     });
+  }
+
+  void _resetInputs(InventoryCalc calc) {
+    _homeCtrl.clear();
+    _bankCtrl.clear();
+    _reasonCtrl.clear();
+    final old = _walletCtrls.values.toList();
+    _walletCtrls.clear();
+    for (final w in calc.split.wallets) {
+      final e = w.expected;
+      _walletCtrls[w.walletId!] = TextEditingController(
+          text: (e == null || e < 0) ? '' : _fmt(e));
+    }
+    // لا نتخلص من المتحكمات القديمة إلا بعد إعادة بناء الواجهة
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in old) {
+        c.dispose();
+      }
+    });
+  }
+
+  void _syncWalletCtrls(InventoryCalc calc) {
+    for (final w in calc.split.wallets) {
+      _walletCtrls.putIfAbsent(w.walletId!, () => TextEditingController());
+    }
   }
 
   // ---------- قراءة الأرقام ----------
@@ -93,14 +132,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   bool get _hasInput =>
-      _cashCtrl.text.trim().isNotEmpty || _bankCtrl.text.trim().isNotEmpty;
+      _homeCtrl.text.trim().isNotEmpty || _bankCtrl.text.trim().isNotEmpty;
+
+  /// قيم المحافظ الفعلية (null إن كان أحدها غير صالح).
+  Map<int, double>? get _walletValues {
+    final out = <int, double>{};
+    for (final e in _walletCtrls.entries) {
+      final v = _num(e.value);
+      if (v == null) return null;
+      out[e.key] = v;
+    }
+    return out;
+  }
 
   double? get _actual {
     if (!_hasInput) return null;
-    final c = _num(_cashCtrl);
+    final h = _num(_homeCtrl);
     final b = _num(_bankCtrl);
-    if (c == null || b == null) return null;
-    return InventoryService.round2(c + b);
+    final w = _walletValues;
+    if (h == null || b == null || w == null) return null;
+    return InventoryService.round2(
+        h + w.values.fold(0.0, (s, v) => s + v) + b);
+  }
+
+  SplitDiffs? get _splitDiffs {
+    final calc = _calc;
+    if (calc == null || _actual == null) return null;
+    return calc.split.diffs(
+      home: _num(_homeCtrl)!,
+      walletActuals: _walletValues!,
+      bank: _num(_bankCtrl)!,
+    );
   }
 
   // ---------- الإجراءات ----------
@@ -114,7 +176,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
     if (picked == null) return;
     _day = DateTime(picked.year, picked.month, picked.day);
-    await _load();
+    await _load(reset: true);
   }
 
   Future<void> _confirmSave() async {
@@ -122,26 +184,41 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final actual = _actual;
     if (calc == null || actual == null) return;
     final diff = InventoryService.round2(actual - calc.expected);
+    final sd = _splitDiffs;
+
+    Widget splitLine(String label, double? v) => Text(
+          '$label: ${v == null ? 'لا نقطة بداية (يصير هذا الجرد بدايتها)' : _diffLabel(v)}',
+          style: TextStyle(
+              color: v == null ? pal.textMuted : _diffColor(v), fontSize: 13),
+        );
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تأكيد تسجيل الجرد'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('التاريخ: ${DateHelper.formatArabic(_day)}'),
-            const SizedBox(height: 6),
-            Text('الرصيد المتوقع: ${CurrencyFormatter.format(calc.expected)}'),
-            Text('الرصيد الفعلي: ${CurrencyFormatter.format(actual)}'),
-            const SizedBox(height: 6),
-            Text(
-              _diffLabel(diff),
-              style: TextStyle(
-                  color: _diffColor(diff), fontWeight: FontWeight.w800),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('التاريخ: ${DateHelper.formatArabic(_day)}'),
+              const SizedBox(height: 6),
+              Text('الرصيد المتوقع: ${CurrencyFormatter.format(calc.expected)}'),
+              Text('الرصيد الفعلي: ${CurrencyFormatter.format(actual)}'),
+              const SizedBox(height: 6),
+              Text(
+                _diffLabel(diff),
+                style: TextStyle(
+                    color: _diffColor(diff), fontWeight: FontWeight.w800),
+              ),
+              if (sd != null) ...[
+                const Divider(height: 20),
+                splitLine('كاش المنزل', sd.home),
+                splitLine('المحافظ', sd.wallets),
+                splitLine('البنك', sd.bank),
+              ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -157,21 +234,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _save() async {
-    final cash = _num(_cashCtrl);
+    final home = _num(_homeCtrl);
     final bank = _num(_bankCtrl);
-    if (cash == null || bank == null) return;
+    final wallets = _walletValues;
+    if (home == null || bank == null || wallets == null) return;
     setState(() => _saving = true);
     try {
       await _svc.save(
         day: _day,
-        cash: cash,
+        homeCash: home,
+        walletActuals: wallets,
         bank: bank,
         reason: _reasonCtrl.text,
       );
-      _cashCtrl.clear();
-      _bankCtrl.clear();
-      _reasonCtrl.clear();
-      await _load(spinner: false);
+      await _load(spinner: false, reset: true);
       _snack('تم تسجيل الجرد ✅');
     } catch (_) {
       _snack('تعذّر تسجيل الجرد', ok: false);
@@ -186,7 +262,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('حذف الجرد'),
         content: const Text(
-            'سيُحذف هذا الجرد، وتتغير بذلك تسويات الجرود التي بعده. هل تريد المتابعة؟'),
+            'سيُحذف هذا الجرد مع نقاط البداية التي أنشأها، وتتغير بذلك تسويات الجرود التي بعده. هل تريد المتابعة؟'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -200,7 +276,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
     if (ok != true || inv.id == null) return;
     await _svc.delete(inv.id!);
-    await _load(spinner: false);
+    await _load(spinner: false, reset: true);
   }
 
   void _snack(String msg, {bool ok = true}) {
@@ -210,8 +286,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       backgroundColor: ok ? pal.success : pal.danger,
     ));
   }
-
-  // ---------- نوافذ التفاصيل ----------
+    // ---------- نوافذ التفاصيل ----------
 
   _DetailRow _expenseRow(Expense e) {
     final parts = <String>[DateHelper.formatArabic(DateTime.parse(e.date))];
@@ -231,6 +306,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       color: pal.success,
       rows: list.map((e) {
         final parts = <String>[DateHelper.formatArabic(DateTime.parse(e.date))];
+        parts.add(e.dest == 'cash' ? 'إلى الكاش' : 'إلى البنك');
         if (e.note != null && e.note!.isNotEmpty) parts.add(e.note!);
         return _DetailRow(e.sourceNameSnapshot, parts.join(' · '), e.amount);
       }).toList(),
@@ -447,10 +523,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 _dateCard(),
                 const SizedBox(height: 12),
                 _totalsCard(_calc!),
+                if (_calc!.split.unspecifiedCount > 0) ...[
+                  const SizedBox(height: 12),
+                  _unspecifiedCard(_calc!.split),
+                ],
                 const SizedBox(height: 12),
                 _actualCard(),
                 const SizedBox(height: 12),
                 _resultCard(_calc!),
+                const SizedBox(height: 12),
+                _splitCard(),
                 const SizedBox(height: 16),
                 GradientButton(
                   label: 'تسجيل الجرد',
@@ -538,8 +620,36 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ),
       );
 
-  Widget _actualCard() {
+  Widget _unspecifiedCard(SplitCalc sp) => GlassCard(
+        tint: pal.warning,
+        borderColor: pal.warning.withOpacity(0.5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'تنبيه: ${sp.unspecifiedCount} مصروف بلا مصدر دفع '
+              '(${CurrencyFormatter.format(sp.unspecifiedTotal)})',
+              style: TextStyle(
+                  color: pal.warning,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'هذه المصروفات تدخل في الفرق الكلي ولا تدخل في فروق الكاش والمحافظ والبنك. '
+              'حدّد مصدرها من شاشة «النقدية والمحافظ» قبل الحفظ لتكون الفروق أدق.',
+              style:
+                  TextStyle(color: pal.textMuted, fontSize: 12, height: 1.4),
+            ),
+          ],
+        ),
+      );
+    Widget _actualCard() {
     final actual = _actual;
+    final sp = _calc!.split;
+    String hint(double? expected) => expected == null
+        ? 'لا نقطة بداية بعد'
+        : 'المتوقع: ${CurrencyFormatter.format(expected)}';
     return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -550,14 +660,32 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   fontSize: 16,
                   fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          _moneyField(_cashCtrl, 'رصيد الكاش', Icons.payments_outlined),
-          const SizedBox(height: 10),
-          _moneyField(_bankCtrl, 'رصيد البنك', Icons.account_balance_outlined),
-          const SizedBox(height: 10),
+          _moneyField(_homeCtrl, 'رصيد كاش المنزل', Icons.home_outlined,
+              hint: hint(sp.expectedHome)),
+          const SizedBox(height: 14),
+          Text(
+            'المحافظ: المبلغ معبّأ من شاشة النقدية، عدّله إن كان الفعلي مختلفاً.',
+            style: TextStyle(color: pal.textMuted, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 8),
+          for (final w in sp.wallets) ...[
+            _moneyField(
+              _walletCtrls.putIfAbsent(
+                  w.walletId!, () => TextEditingController()),
+              w.title,
+              Icons.account_balance_wallet_outlined,
+              hint: hint(w.expected),
+            ),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 4),
+          _moneyField(_bankCtrl, 'رصيد البنك', Icons.account_balance_outlined,
+              hint: hint(sp.expectedBank)),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: Text('المجموع الفعلي',
+                child: Text('المجموع الفعلي (كاش المنزل + المحافظ + البنك)',
                     style: TextStyle(color: pal.textSecondary)),
               ),
               Text(
@@ -574,7 +702,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _moneyField(TextEditingController c, String label, IconData icon) {
+  Widget _moneyField(TextEditingController c, String label, IconData icon,
+      {String? hint}) {
     return TextField(
       controller: c,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -584,6 +713,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: label,
+        hintText: hint,
         prefixIcon: Icon(icon),
         suffixText: 'ج.م',
       ),
@@ -595,7 +725,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (actual == null) {
       return GlassCard(
         child: Center(
-          child: Text('أدخل رصيد الكاش أو البنك لحساب الزيادة أو العجز',
+          child: Text('أدخل رصيد كاش المنزل أو البنك لحساب الزيادة أو العجز',
               textAlign: TextAlign.center,
               style: TextStyle(color: pal.textSecondary)),
         ),
@@ -609,7 +739,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('نتيجة الجرد',
+          Text('نتيجة الجرد (الفرق الكلي)',
               style: TextStyle(color: pal.textSecondary, fontSize: 12)),
           const SizedBox(height: 4),
           Text(_diffLabel(diff),
@@ -625,6 +755,56 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   : 'سبب ${diff > 0 ? 'الزيادة' : 'العجز'} (اختياري)',
               prefixIcon: const Icon(Icons.notes),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// الفروق الثلاثة: كاش المنزل، المحافظ، البنك
+  Widget _splitCard() {
+    final d = _splitDiffs;
+    if (d == null) return const SizedBox.shrink();
+
+    Widget row(String label, double? v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        color: pal.textSecondary,
+                        fontWeight: FontWeight.w600)),
+              ),
+              Text(
+                v == null ? 'لا نقطة بداية' : _diffLabel(v),
+                style: TextStyle(
+                    color: v == null ? pal.textMuted : _diffColor(v),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13),
+              ),
+            ],
+          ),
+        );
+
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('تفصيل الفروق',
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          row('كاش المنزل', d.home),
+          row('المحافظ', d.wallets),
+          row('البنك', d.bank),
+          const SizedBox(height: 6),
+          Text(
+            'الحساب الذي يظهر «لا نقطة بداية» يصير هذا الجرد بدايته، ويظهر فرقه من الجرد التالي. '
+            'وعند الحفظ تصير أرصدتك الفعلية نقاط بداية جديدة للحسابات الثلاثة.',
+            style: TextStyle(color: pal.textMuted, fontSize: 12, height: 1.4),
           ),
         ],
       ),
@@ -656,6 +836,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
         );
 
+    Widget diffLine(String label, double? v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        color: pal.textSecondary, fontSize: 13)),
+              ),
+              Text(
+                v == null ? 'لا نقطة بداية' : _diffLabel(v),
+                style: TextStyle(
+                    color: v == null ? pal.textMuted : _diffColor(v),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13),
+              ),
+            ],
+          ),
+        );
+
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.zero,
@@ -682,9 +882,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
             if (inv.prevAdjustments != 0)
               line('تسويات سابقة', inv.prevAdjustments),
             line('الرصيد المتوقع', inv.expectedBalance),
-            line('الكاش', inv.cash),
+            if (inv.hasSplit) ...[
+              line('كاش المنزل', inv.homeCash ?? 0),
+              line('المحافظ', inv.walletsTotal ?? 0),
+            ] else
+              line('الكاش', inv.cash),
             line('البنك', inv.bank),
             line('الرصيد الفعلي', inv.actualBalance),
+            if (inv.hasSplit) ...[
+              Divider(color: pal.hairline),
+              diffLine('فرق كاش المنزل', inv.homeDiff),
+              diffLine('فرق المحافظ', inv.walletsDiff),
+              diffLine('فرق البنك', inv.bankDiff),
+            ],
             if (inv.reason != null && inv.reason!.isNotEmpty)
               Align(
                 alignment: AlignmentDirectional.centerStart,
