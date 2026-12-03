@@ -5,6 +5,8 @@ class AppConstants {
   static const String currency = 'ج.م';
   static const double alertHighRatio = 0.85;
   static const double alertSpikeRatio = 1.15;
+  // تنبيه الميزانية اليومية الآمنة: عند بلوغ هذه النسبة من مصروف اليوم
+  static const double dailyBudgetAlertRatio = 0.9;
   static const int spikeMonthsWindow = 3;
 
   // قفل التطبيق: المدة (بالثواني) التي يُسمح بالغياب فيها قبل طلب التحقق مجدداً
