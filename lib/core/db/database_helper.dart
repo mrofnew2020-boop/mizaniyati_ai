@@ -19,7 +19,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'mizaniyati_ai.db');
     return openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -53,6 +53,17 @@ class DatabaseHelper {
       await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_expense_pay ON expenses(pay_source, date)');
       await _createCashFlowTables(db);
+    }
+    if (oldVersion < 7) {
+      // وجهة الدخل (بنك/كاش) + تفصيل الجرد إلى ثلاثة حسابات.
+      // الدخل القديم dest = NULL ويُعتبر «بنك». الجرود القديمة has_split = 0.
+      await db.execute('ALTER TABLE income_entries ADD COLUMN dest TEXT');
+      await _addInventorySplitColumns(db);
+      if (oldVersion >= 6) {
+        // من أنشأ الجدول في الإصدار 6 يحتاج العمود، ومن ينشئه الآن يجده جاهزاً
+        await db.execute(
+            'ALTER TABLE balance_checkpoints ADD COLUMN inventory_id INTEGER');
+      }
     }
   }
 
@@ -99,8 +110,6 @@ class DatabaseHelper {
     if (count == 0) await seedDefaultWallets(db);
   }
 
-  // date = تاريخ اللقطة الفعلي (بداية اليوم تُحفظ بتاريخ اليوم السابق)
-  // entry_day = اليوم الذي كان معروضاً في الشاشة وقت التسجيل
   // (قديم: لم يعد يُستخدم في الشاشة الجديدة، وبياناته باقية)
   Future<void> _createWalletBalanceEntriesTable(Database db) async {
     await db.execute('''
@@ -121,6 +130,7 @@ class DatabaseHelper {
 
   // التحويلات بين الحسابات (بنك ← كاش، كاش ← محفظة، محفظة ← كاش)
   // ونقاط بداية الأرصدة: balance = رصيد الحساب في نهاية اليوم date
+  // account_kind: cash أو wallet أو bank. inventory_id: الجرد الذي أنشأها (إن وُجد)
   Future<void> _createCashFlowTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS cash_transfers (
@@ -147,6 +157,7 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         balance REAL NOT NULL,
         created_at TEXT NOT NULL,
+        inventory_id INTEGER,
         FOREIGN KEY (wallet_id) REFERENCES wallets(id) ON DELETE CASCADE
       )
     ''');
@@ -176,7 +187,17 @@ class DatabaseHelper {
         'CREATE INDEX IF NOT EXISTS idx_inventory_date ON inventories(inventory_date)');
   }
 
-  Future<void> _onCreate(Database db, int version) async {
+  // أعمدة تفصيل الجرد (كاش المنزل / المحافظ / البنك)
+  Future<void> _addInventorySplitColumns(Database db) async {
+    await db.execute('ALTER TABLE inventories ADD COLUMN home_cash REAL');
+    await db.execute('ALTER TABLE inventories ADD COLUMN wallets_total REAL');
+    await db.execute('ALTER TABLE inventories ADD COLUMN home_diff REAL');
+    await db.execute('ALTER TABLE inventories ADD COLUMN wallets_diff REAL');
+    await db.execute('ALTER TABLE inventories ADD COLUMN bank_diff REAL');
+    await db.execute(
+        'ALTER TABLE inventories ADD COLUMN has_split INTEGER NOT NULL DEFAULT 0');
+  }
+   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE user_profile (
         id INTEGER PRIMARY KEY,
@@ -209,6 +230,7 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         note TEXT,
         created_at TEXT NOT NULL,
+        dest TEXT,
         FOREIGN KEY (source_id) REFERENCES income_sources(id) ON DELETE SET NULL
       )
     ''');
@@ -264,6 +286,7 @@ class DatabaseHelper {
     ''');
 
     await _createInventoriesTable(db);
+    await _addInventorySplitColumns(db);
     await _createWalletTables(db);
     await _createWalletBalanceEntriesTable(db);
     await _createCashFlowTables(db);
@@ -511,4 +534,4 @@ class DatabaseHelper {
     await _db?.close();
     _db = null;
   }
-}
+} 
