@@ -6,12 +6,20 @@ class Inventory {
   final double expenseToday;
   final double prevAdjustments;
   final double expectedBalance;
-  final double cash;
+  final double cash; // كاش المنزل + المحافظ
   final double bank;
   final double actualBalance;
   final double difference; // موجب = زيادة، سالب = عجز
   final String? reason;
   final String createdAt; // تاريخ ووقت تسجيل الجرد
+
+  // التفصيل (null في الجرود القديمة)
+  final double? homeCash; // كاش المنزل الفعلي
+  final double? walletsTotal; // مجموع المحافظ الفعلي
+  final double? homeDiff; // فرق كاش المنزل (null = لا نقطة بداية)
+  final double? walletsDiff;
+  final double? bankDiff;
+  final bool hasSplit;
 
   const Inventory({
     this.id,
@@ -27,6 +35,12 @@ class Inventory {
     required this.difference,
     this.reason,
     required this.createdAt,
+    this.homeCash,
+    this.walletsTotal,
+    this.homeDiff,
+    this.walletsDiff,
+    this.bankDiff,
+    this.hasSplit = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -43,6 +57,12 @@ class Inventory {
       'difference': difference,
       'reason': reason,
       'created_at': createdAt,
+      'home_cash': homeCash,
+      'wallets_total': walletsTotal,
+      'home_diff': homeDiff,
+      'wallets_diff': walletsDiff,
+      'bank_diff': bankDiff,
+      'has_split': hasSplit ? 1 : 0,
     };
     if (id != null) m['id'] = id;
     return m;
@@ -62,5 +82,11 @@ class Inventory {
         difference: (map['difference'] as num).toDouble(),
         reason: map['reason'] as String?,
         createdAt: map['created_at'] as String,
+        homeCash: (map['home_cash'] as num?)?.toDouble(),
+        walletsTotal: (map['wallets_total'] as num?)?.toDouble(),
+        homeDiff: (map['home_diff'] as num?)?.toDouble(),
+        walletsDiff: (map['wallets_diff'] as num?)?.toDouble(),
+        bankDiff: (map['bank_diff'] as num?)?.toDouble(),
+        hasSplit: (map['has_split'] as int? ?? 0) == 1,
       );
 }
