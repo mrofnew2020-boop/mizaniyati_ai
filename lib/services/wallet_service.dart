@@ -117,6 +117,12 @@ class WalletService {
           "SELECT SUM(amount) AS t FROM cash_transfers "
           "WHERE to_kind = 'cash' AND date > ? AND date <= ?",
           [after, upTo]);
+      // الدخل الموجَّه إلى الكاش يدخل ضمن وارد كاش المنزل
+      final incomeCash = await _sum(
+          db,
+          "SELECT SUM(amount) AS t FROM income_entries "
+          "WHERE dest = 'cash' AND date > ? AND date <= ?",
+          [after, upTo]);
       final out = await _sum(
           db,
           "SELECT SUM(amount) AS t FROM cash_transfers "
@@ -127,7 +133,7 @@ class WalletService {
           "SELECT SUM(amount) AS t FROM expenses "
           "WHERE pay_source = 'cash' AND date > ? AND date <= ?",
           [after, upTo]);
-      return _Net(inn, out, spent);
+      return _Net(inn + incomeCash, out, spent);
     }
     final inn = await _sum(
         db,
@@ -189,146 +195,3 @@ class WalletService {
       expenses: mine,
     );
   }
-
-  Future<CashDaySummary> daySummary(DateTime day) async {
-    final db = await _db.database;
-    final d = _dbDay(day);
-    final before = _dbDay(DateTime(day.year, day.month, day.day - 1));
-
-    final expRows = await db.query('expenses',
-        where: 'date = ?', whereArgs: [d], orderBy: 'created_at DESC');
-    final expenses = expRows.map(Expense.fromMap).toList();
-
-    final cash =
-        await _account(db, AccountKind.cash, null, d, before, expenses);
-    final wallets = <AccountDay>[];
-    for (final w in await getWallets()) {
-      wallets.add(
-          await _account(db, AccountKind.wallet, w, d, before, expenses));
-    }
-
-    final trRows = await db.query('cash_transfers',
-        where: 'date = ?', whereArgs: [d], orderBy: 'id ASC');
-
-    return CashDaySummary(
-      day: day,
-      cash: cash,
-      wallets: wallets,
-      expenses: expenses,
-      transfers: trRows.map(CashTransfer.fromMap).toList(),
-    );
-  }
-
-  // ===== الرصيد السابق (نقطة بداية) =====
-
-  /// يضبط رصيد الحساب في نهاية اليوم السابق لـ [day] فيصير هو «الرصيد السابق».
-  Future<void> setOpeningBalance({
-    required DateTime day,
-    required String kind,
-    int? walletId,
-    required double balance,
-  }) async {
-    final db = await _db.database;
-    final cpDate = _dbDay(DateTime(day.year, day.month, day.day - 1));
-    await db.transaction((txn) async {
-      if (walletId == null) {
-        await txn.delete('balance_checkpoints',
-            where: 'account_kind = ? AND wallet_id IS NULL AND date = ?',
-            whereArgs: [kind, cpDate]);
-      } else {
-        await txn.delete('balance_checkpoints',
-            where: 'account_kind = ? AND wallet_id = ? AND date = ?',
-            whereArgs: [kind, walletId, cpDate]);
-      }
-      await txn.insert('balance_checkpoints', {
-        'account_kind': kind,
-        'wallet_id': walletId,
-        'date': cpDate,
-        'balance': balance,
-        'created_at': DateTime.now().toIso8601String(),
-      });
-    });
-  }
-
-  // ===== التحويلات =====
-
-  Future<void> addTransfer({
-    required DateTime day,
-    required String fromKind,
-    int? fromWalletId,
-    required String toKind,
-    int? toWalletId,
-    required double amount,
-    String? note,
-  }) async {
-    final db = await _db.database;
-    await db.insert('cash_transfers', {
-      'date': _dbDay(day),
-      'from_kind': fromKind,
-      'from_wallet_id': fromWalletId,
-      'to_kind': toKind,
-      'to_wallet_id': toWalletId,
-      'amount': amount,
-      'note': note,
-      'created_at': DateTime.now().toIso8601String(),
-    });
-  }
-
-  Future<void> deleteTransfer(int id) async {
-    final db = await _db.database;
-    await db.delete('cash_transfers', where: 'id = ?', whereArgs: [id]);
-  }
-
-  // ===== مصدر دفع المصروف =====
-
-  Future<void> setExpenseSource(
-      int expenseId, String? source, int? walletId) async {
-    final db = await _db.database;
-    await db.update(
-      'expenses',
-      {
-        'pay_source': source,
-        'pay_wallet_id': source == PaySource.wallet ? walletId : null,
-      },
-      where: 'id = ?',
-      whereArgs: [expenseId],
-    );
-  }
-
-  /// يجعل كل مصروفات اليوم غير المحددة المصدر «بنك». يرجع عددها.
-  Future<int> allUnspecifiedToBank(DateTime day) async {
-    final db = await _db.database;
-    return db.rawUpdate(
-      "UPDATE expenses SET pay_source = 'bank', pay_wallet_id = NULL "
-      "WHERE date = ? AND (pay_source IS NULL OR "
-      "(pay_source = 'wallet' AND pay_wallet_id IS NULL))",
-      [_dbDay(day)],
-    );
-  }
-
-  Future<PayChoice?> getExpenseSource(int expenseId) async {
-    final db = await _db.database;
-    final rows = await db.query('expenses',
-        columns: ['pay_source', 'pay_wallet_id'],
-        where: 'id = ?',
-        whereArgs: [expenseId],
-        limit: 1);
-    if (rows.isEmpty) return null;
-    return PayChoice(
-        rows.first['pay_source'] as String?, rows.first['pay_wallet_id'] as int?);
-  }
-
-  /// آخر مصدر دفع استُخدم لهذا التصنيف (لاقتراحه تلقائياً).
-  Future<PayChoice?> lastSourceForCategory(int categoryId) async {
-    final db = await _db.database;
-    final rows = await db.query('expenses',
-        columns: ['pay_source', 'pay_wallet_id'],
-        where: 'category_id = ? AND pay_source IS NOT NULL',
-        whereArgs: [categoryId],
-        orderBy: 'date DESC, created_at DESC',
-        limit: 1);
-    if (rows.isEmpty) return null;
-    return PayChoice(
-        rows.first['pay_source'] as String?, rows.first['pay_wallet_id'] as int?);
-  }
-}
