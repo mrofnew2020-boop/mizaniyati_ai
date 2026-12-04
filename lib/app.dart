@@ -11,6 +11,7 @@ import 'screens/home/home_screen.dart';
 import 'screens/lock/app_lock_gate.dart';
 import 'screens/recorder/recorder_home_screen.dart';
 import 'screens/role_selection/role_selection_screen.dart';
+import 'screens/shared/widgets/persistent_nav_shell.dart';
 import 'screens/splash/splash_screen.dart';
 
 class MizaniyatiApp extends StatelessWidget {
@@ -24,6 +25,8 @@ class MizaniyatiApp extends StatelessWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: isLight ? AppTheme.lightTheme : AppTheme.darkTheme,
+      navigatorKey: rootNavKey,
+      navigatorObservers: [navTracker],
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
       localizationsDelegates: const [
@@ -35,7 +38,13 @@ class MizaniyatiApp extends StatelessWidget {
         value: palette.systemOverlay,
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: AppLockGate(child: child ?? const SizedBox.shrink()),
+          child: AppLockGate(
+            // Material شفاف ليأخذ نص الشريط نمط الخط الصحيح (بدون خط أصفر)
+            child: Material(
+              type: MaterialType.transparency,
+              child: PersistentNavShell(child: child ?? const SizedBox.shrink()),
+            ),
+          ),
         ),
       ),
       home: const _RootRouter(),
