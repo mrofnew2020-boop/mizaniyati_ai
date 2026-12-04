@@ -127,6 +127,7 @@ class AppDrawer extends StatelessWidget {
                           _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
                         ] else ...[
                           _item(context, icon: Icons.account_balance_wallet_outlined, label: 'محفظتي', screen: const MyWalletScreen()),
+                          _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
                           _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
                         ],
                         _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
