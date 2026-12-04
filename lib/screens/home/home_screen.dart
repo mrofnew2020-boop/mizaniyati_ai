@@ -17,12 +17,10 @@ import '../../providers/expense_provider.dart';
 import '../../providers/income_provider.dart';
 import '../../providers/profile_provider.dart'; // تمت الإضافة
 import '../../services/alerts_service.dart';
-import '../analysis/analysis_screen.dart';
 import '../expenses/expense_history_screen.dart';
-import '../income/income_screen.dart';
 import '../shared/widgets/app_drawer.dart';
 import '../shared/widgets/expense_entry_sheet.dart';
-import '../shared/widgets/glass_bottom_nav.dart';
+import '../shared/widgets/persistent_nav_shell.dart';
 import 'widgets/balance_ring.dart';
 import 'widgets/spending_trend_card.dart';
 
@@ -44,10 +42,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // لوحة الألوان الحالية حسب المظهر المختار
   AppPalette get p => context.palette;
 
+  Future<void> _quickAddFromBar() => _showQuickAdd(context);
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // زر «+» في الشريط السفلي ينفّذ منطق الشاشة الرئيسية الكامل
+    homeQuickAddHandler = _quickAddFromBar;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAll();
       // أي إضافة/تعديل/حذف للدخل أو المصروف من أي شاشة يُحدّث التنبيهات
@@ -59,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (homeQuickAddHandler == _quickAddFromBar) homeQuickAddHandler = null;
     WidgetsBinding.instance.removeObserver(this);
     _dataDebounce?.cancel();
     _expProv?.removeListener(_onDataChanged);
@@ -146,7 +149,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final imagePath = profileProvider.profile?.imagePath;
 
     return Scaffold(
-      extendBody: true,
       appBar: AppBar(
         // إضافة الصورة إلى العنوان
         title: Row(
@@ -195,15 +197,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       drawer: const AppDrawer(),
-      bottomNavigationBar: GlassBottomNav(
-        currentIndex: 0,
-        onTap: (index) {
-          if (index == 1) Navigator.push(context, MaterialPageRoute(builder: (_) => const IncomeScreen()));
-          if (index == 2) Navigator.push(context, MaterialPageRoute(builder: (_) => const ExpenseHistoryScreen()));
-          if (index == 3) Navigator.push(context, MaterialPageRoute(builder: (_) => const AnalysisScreen()));
-        },
-        onAddTap: () => _showQuickAdd(context),
-      ),
       body: _initialLoad
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -327,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       _emptyCard('لم تسجل أي مصروف بعد')
                     else
                       ...expense.recentExpenses.take(5).map(_expenseTile),
-                    const SizedBox(height: 120),
+                    const SizedBox(height: 24),
                   ],
                 ),
               ),
