@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../core/db/database_helper.dart';
@@ -34,6 +38,17 @@ class AccountDay {
       opening + transfersIn - transfersOut - spent);
 
   bool get negative => closing < -0.005;
+
+  /// المتاح اليوم = رصيد أول اليوم + ما أُضيف اليوم
+  double get available => WalletService.round2(opening + transfersIn);
+
+  /// المنصرف = المصروفات + المحوَّل للخارج
+  double get outflow => WalletService.round2(spent + transfersOut);
+
+  /// هل يحتاج المستخدم لتسجيل رصيد أول اليوم؟
+  /// (لا رصيد مرحَّل من نهاية أمس ولا رصيد مضاف اليوم)
+  bool get needsOpening =>
+      !hasBase || (opening <= 0.005 && transfersIn <= 0.005);
 }
 
 class CashDaySummary {
@@ -195,6 +210,7 @@ class WalletService {
       expenses: mine,
     );
   }
+
   Future<CashDaySummary> daySummary(DateTime day) async {
     final db = await _db.database;
     final d = _dbDay(day);
@@ -222,6 +238,142 @@ class WalletService {
       expenses: expenses,
       transfers: trRows.map(CashTransfer.fromMap).toList(),
     );
+  }
+
+  // ===== محفظة المسجّل =====
+
+  /// وضع محفظة واحدة في يوم معيّن (لشاشة المسجّل). null إن لم تعد المحفظة موجودة.
+  Future<AccountDay?> accountForWallet(DateTime day, int walletId) async {
+    final db = await _db.database;
+    final rows = await db.query('wallets',
+        where: 'id = ?', whereArgs: [walletId], limit: 1);
+    if (rows.isEmpty) return null;
+    final d = _dbDay(day);
+    final before = _dbDay(DateTime(day.year, day.month, day.day - 1));
+    final expRows = await db.query('expenses',
+        where: 'date = ?', whereArgs: [d], orderBy: 'created_at DESC');
+    final expenses = expRows.map(Expense.fromMap).toList();
+    return _account(
+        db, AccountKind.wallet, Wallet.fromMap(rows.first), d, before, expenses);
+  }
+
+  /// مجموع ما صُرف كاش في اليوم.
+  Future<double> cashSpentOn(DateTime day) async {
+    final db = await _db.database;
+    final v = await _sum(
+        db,
+        "SELECT SUM(amount) AS t FROM expenses "
+        "WHERE pay_source = 'cash' AND date = ?",
+        [_dbDay(day)]);
+    return round2(v);
+  }
+
+  /// يضيف رصيداً للمحفظة من الكاش أو من محفظة أخرى.
+  /// [asOpening] = true: رصيد أول اليوم لمحفظة بلا رصيد سابق؛ تُنشأ لها
+  /// نقطة بداية صفرية أمس ثم يُسجَّل الرصيد كوارد اليوم.
+  Future<void> fundWallet({
+    required DateTime day,
+    required int walletId,
+    required double amount,
+    required String fromKind, // AccountKind.cash أو AccountKind.wallet
+    int? fromWalletId,
+    bool asOpening = false,
+  }) async {
+    final db = await _db.database;
+    if (asOpening) {
+      final before = _dbDay(DateTime(day.year, day.month, day.day - 1));
+      final cp = await _checkpoint(db, AccountKind.wallet, walletId, before);
+      if (cp == null) {
+        await setOpeningBalance(
+            day: day,
+            kind: AccountKind.wallet,
+            walletId: walletId,
+            balance: 0);
+      }
+    }
+    await addTransfer(
+      day: day,
+      fromKind: fromKind,
+      fromWalletId: fromKind == AccountKind.wallet ? fromWalletId : null,
+      toKind: AccountKind.wallet,
+      toWalletId: walletId,
+      amount: amount,
+      note: asOpening ? 'رصيد أول اليوم' : 'إضافة رصيد',
+    );
+  }
+
+  // ===== تبادل قائمة المحافظ (المدير ← المسجّل) =====
+
+  /// ملف JSON بأسماء المحافظ فقط (بدون أي أرصدة).
+  Future<File> exportWalletList() async {
+    final wallets = await getWallets();
+    final payload = {
+      'app': 'MizaniyatiAI',
+      'type': 'wallet_list',
+      'version': 1,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'wallets': [
+        for (final w in wallets)
+          {'id': w.id, 'name': w.name, 'sortOrder': w.sortOrder},
+      ],
+    };
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/mizaniyati_wallets.json');
+    await file
+        .writeAsString(const JsonEncoder.withIndent('  ').convert(payload));
+    return file;
+  }
+
+  /// يستورد القائمة: يحدّث الأسماء بنفس أرقام المحافظ ويضيف الجديد،
+  /// ويحذف المحافظ المحلية غير الموجودة بالقائمة إن لم يكن عليها أي حركة.
+  /// يرجع عدد المحافظ المستوردة، أو null إن لم يكن الملف قائمة محافظ صالحة.
+  Future<int?> importWalletList(String path) async {
+    try {
+      final decoded = jsonDecode(await File(path).readAsString());
+      if (decoded is! Map || decoded['type'] != 'wallet_list') return null;
+      final list = decoded['wallets'];
+      if (list is! List || list.isEmpty) return null;
+
+      final db = await _db.database;
+      final ids = <int>{};
+      await db.transaction((txn) async {
+        for (final item in list) {
+          if (item is! Map) continue;
+          final id = (item['id'] as num?)?.toInt();
+          final name = (item['name'] as String?)?.trim();
+          if (id == null || name == null || name.isEmpty) continue;
+          final sort = (item['sortOrder'] as num?)?.toInt() ?? 0;
+          final updated = await txn.update(
+              'wallets', {'name': name, 'sort_order': sort},
+              where: 'id = ?', whereArgs: [id]);
+          if (updated == 0) {
+            await txn.insert(
+                'wallets', {'id': id, 'name': name, 'sort_order': sort});
+          }
+          ids.add(id);
+        }
+        if (ids.isEmpty) return;
+        final local = await txn.query('wallets', columns: ['id']);
+        for (final r in local) {
+          final lid = r['id'] as int;
+          if (ids.contains(lid)) continue;
+          final used = Sqflite.firstIntValue(await txn.rawQuery(
+                  'SELECT '
+                  '(SELECT COUNT(*) FROM expenses WHERE pay_wallet_id = ?) + '
+                  '(SELECT COUNT(*) FROM cash_transfers '
+                  ' WHERE from_wallet_id = ? OR to_wallet_id = ?) + '
+                  '(SELECT COUNT(*) FROM balance_checkpoints WHERE wallet_id = ?)',
+                  [lid, lid, lid, lid])) ??
+              0;
+          if (used == 0) {
+            await txn.delete('wallets', where: 'id = ?', whereArgs: [lid]);
+          }
+        }
+      });
+      return ids.isEmpty ? null : ids.length;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ===== الرصيد السابق (نقطة بداية) =====
