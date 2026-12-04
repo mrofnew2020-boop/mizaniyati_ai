@@ -160,8 +160,27 @@ jobs:
             fi
           done
 
+      # الـ APK مضغوط أصلاً، فنوقف ضغط الرفع (compression-level: 0) لتسريعه.
+      # مهلة 6 دقائق حتى لا يعلق الرفع طويلاً، وعند الفشل تُجرَّب محاولة ثانية.
       - name: Upload APKs
+        id: upload
+        timeout-minutes: 6
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: mizaniyati-apks
           path: build/app/outputs/flutter-apk/*.apk
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload APKs (retry)
+        if: steps.upload.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: mizaniyati-apks-retry
+          path: build/app/outputs/flutter-apk/*.apk
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
