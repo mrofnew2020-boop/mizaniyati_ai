@@ -20,6 +20,11 @@ double? _parseAmount(String s) {
   return double.tryParse(t);
 }
 
+String _fmtNum(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+const _openingNote = 'رصيد أول اليوم';
+
 /// شاشة «محفظتي» عند المسجّل.
 class MyWalletScreen extends StatefulWidget {
   const MyWalletScreen({super.key});
@@ -32,6 +37,7 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
   final _svc = WalletService();
   List<Wallet> _wallets = [];
   AccountDay? _mine;
+  List<CashTransfer> _funding = [];
   bool _loading = true;
 
   AppPalette get pal => context.palette;
@@ -46,12 +52,17 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
     final app = context.read<AppState>();
     final wallets = await _svc.getWallets();
     AccountDay? mine;
+    List<CashTransfer> funding = [];
     final id = app.myWalletId;
-    if (id != null) mine = await _svc.accountForWallet(DateTime.now(), id);
+    if (id != null) {
+      mine = await _svc.accountForWallet(DateTime.now(), id);
+      funding = await _svc.walletFundingOn(DateTime.now(), id);
+    }
     if (!mounted) return;
     setState(() {
       _wallets = wallets;
       _mine = mine;
+      _funding = funding;
       _loading = false;
     });
   }
@@ -110,6 +121,58 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
     final done =
         await WalletFundSheet.show(context, walletId: id, opening: opening);
     if (done == true) await _load();
+  }
+
+  String _sourceName(CashTransfer t) {
+    if (t.fromKind == AccountKind.cash) return 'كاش المنزل';
+    if (t.fromKind == AccountKind.bank) return 'البنك';
+    for (final w in _wallets) {
+      if (w.id == t.fromWalletId) return w.name;
+    }
+    return 'محفظة';
+  }
+
+  Future<void> _editFunding(CashTransfer t) async {
+    final id = context.read<AppState>().myWalletId;
+    if (id == null) return;
+    final done = await WalletFundSheet.show(context,
+        walletId: id, opening: false, edit: t);
+    if (done == true) await _load();
+  }
+
+  Future<void> _deleteFunding(CashTransfer t) async {
+    final mine = _mine;
+    final after =
+        mine == null ? null : WalletService.round2(mine.closing - t.amount);
+    final isOpening = (t.note ?? '') == _openingNote;
+    final openingNote =
+        isOpening ? '\nوسيُطلب منك تسجيل رصيد أول اليوم من جديد.' : '';
+    final negNote = (after != null && after < -0.005)
+        ? '\n\nتنبيه: بعد الحذف سيصير رصيد محفظتك '
+            '${CurrencyFormatter.format(after)} (بالسالب).'
+        : '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف الرصيد المضاف؟'),
+        content: Text(
+            'المبلغ: ${CurrencyFormatter.format(t.amount)}  •  '
+            'المصدر: ${_sourceName(t)}\n'
+            'سيُخصم هذا المبلغ من رصيد محفظتك.$openingNote$negNote',
+            style: const TextStyle(height: 1.5)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('حذف', style: TextStyle(color: pal.danger))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _svc.deleteTransfer(t.id);
+    await _load();
   }
 
   @override
@@ -300,7 +363,70 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
                   label: const Text('إضافة رصيد'),
                 ),
         ),
+        if (_funding.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _fundingCard(),
+        ],
       ],
+    );
+  }
+
+  /// قائمة الأرصدة المضافة اليوم مع تعديل وحذف لكل منها.
+  Widget _fundingCard() {
+    return _box(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('الأرصدة المضافة اليوم',
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          for (final t in _funding)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('من ${_sourceName(t)}',
+                            style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600)),
+                        if ((t.note ?? '') == _openingNote)
+                          Text(_openingNote,
+                              style: TextStyle(
+                                  color: pal.textMuted, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  Text(CurrencyFormatter.format(t.amount),
+                      style: TextStyle(
+                          color: pal.textPrimary,
+                          fontWeight: FontWeight.w700)),
+                  IconButton(
+                    tooltip: 'تعديل',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.edit_outlined,
+                        size: 18, color: pal.primaryBlue),
+                    onPressed: () => _editFunding(t),
+                  ),
+                  IconButton(
+                    tooltip: 'حذف',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.delete_outline,
+                        size: 18, color: pal.danger),
+                    onPressed: () => _deleteFunding(t),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -310,7 +436,7 @@ class WalletFundSheet {
   WalletFundSheet._();
 
   static Future<bool?> show(BuildContext context,
-      {required int walletId, required bool opening}) {
+      {required int walletId, required bool opening, CashTransfer? edit}) {
     final pal = context.palette;
     return showModalBottomSheet<bool>(
       context: context,
@@ -318,7 +444,8 @@ class WalletFundSheet {
       backgroundColor: pal.card,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => _FundBody(pal: pal, walletId: walletId, opening: opening),
+      builder: (_) => _FundBody(
+          pal: pal, walletId: walletId, opening: opening, edit: edit),
     );
   }
 }
@@ -327,8 +454,12 @@ class _FundBody extends StatefulWidget {
   final AppPalette pal;
   final int walletId;
   final bool opening;
+  final CashTransfer? edit; // عند التعديل
   const _FundBody(
-      {required this.pal, required this.walletId, required this.opening});
+      {required this.pal,
+      required this.walletId,
+      required this.opening,
+      this.edit});
 
   @override
   State<_FundBody> createState() => _FundBodyState();
@@ -348,6 +479,12 @@ class _FundBodyState extends State<_FundBody> {
   @override
   void initState() {
     super.initState();
+    final e = widget.edit;
+    if (e != null) {
+      _ctrl.text = _fmtNum(e.amount);
+      _from = e.fromKind;
+      _fromWalletId = e.fromKind == AccountKind.wallet ? e.fromWalletId : null;
+    }
     _loadOthers();
   }
 
@@ -390,14 +527,27 @@ class _FundBodyState extends State<_FundBody> {
       _saving = true;
       _error = null;
     });
-    await _svc.fundWallet(
-      day: DateTime.now(),
-      walletId: widget.walletId,
-      amount: amount,
-      fromKind: _from,
-      fromWalletId: _from == AccountKind.wallet ? _fromWalletId : null,
-      asOpening: widget.opening,
-    );
+    final e = widget.edit;
+    if (e != null) {
+      await _svc.updateTransfer(
+        id: e.id,
+        fromKind: _from,
+        fromWalletId: _from == AccountKind.wallet ? _fromWalletId : null,
+        toKind: AccountKind.wallet,
+        toWalletId: widget.walletId,
+        amount: amount,
+        note: e.note,
+      );
+    } else {
+      await _svc.fundWallet(
+        day: DateTime.now(),
+        walletId: widget.walletId,
+        amount: amount,
+        fromKind: _from,
+        fromWalletId: _from == AccountKind.wallet ? _fromWalletId : null,
+        asOpening: widget.opening,
+      );
+    }
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -416,7 +566,12 @@ class _FundBodyState extends State<_FundBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.opening ? 'رصيد أول اليوم' : 'إضافة رصيد',
+            Text(
+                widget.edit != null
+                    ? ((widget.edit!.note ?? '') == _openingNote
+                        ? 'تعديل رصيد أول اليوم'
+                        : 'تعديل الرصيد المضاف')
+                    : (widget.opening ? 'رصيد أول اليوم' : 'إضافة رصيد'),
                 style: TextStyle(
                     color: pal.textPrimary,
                     fontSize: 18,
@@ -448,6 +603,12 @@ class _FundBodyState extends State<_FundBody> {
                   selected: _from == AccountKind.wallet,
                   onSelected: (_) => _pickFrom(AccountKind.wallet),
                 ),
+                if (widget.edit?.fromKind == AccountKind.bank)
+                  ChoiceChip(
+                    label: const Text('بنك'),
+                    selected: _from == AccountKind.bank,
+                    onSelected: (_) => _pickFrom(AccountKind.bank),
+                  ),
               ],
             ),
             if (_from == AccountKind.wallet) ...[
@@ -480,7 +641,7 @@ class _FundBodyState extends State<_FundBody> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _saving ? null : _save,
-                child: const Text('حفظ'),
+                child: Text(widget.edit != null ? 'حفظ التعديل' : 'حفظ'),
               ),
             ),
           ],
