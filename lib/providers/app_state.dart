@@ -15,6 +15,8 @@ class AppState extends ChangeNotifier {
   DateTime? _lastBackupAt;
   bool _lightTheme = false; // false = المظهر الافتراضي، true = المظهر المشرق
   bool _budgetUntilPeriodEnd = true; // true = الأيام المتبقية حتى نهاية الفترة الحالية
+  int? _myWalletId; // محفظة المسجّل المختارة
+  bool _walletsImported = false; // هل استورد المسجّل قائمة المحافظ؟
 
   bool get ready => _ready;
   String? get role => _role;
@@ -29,6 +31,8 @@ class AppState extends ChangeNotifier {
   DateTime? get lastBackupAt => _lastBackupAt;
   bool get isLightTheme => _lightTheme;
   bool get budgetUntilPeriodEnd => _budgetUntilPeriodEnd;
+  int? get myWalletId => _myWalletId;
+  bool get walletsImported => _walletsImported;
 
   Future<void> _load() async {
     _role = _prefs.getString('role');
@@ -40,6 +44,8 @@ class AppState extends ChangeNotifier {
     _lockEnabled = _prefs.getBool('app_lock_enabled') ?? false;
     _lightTheme = _prefs.getString('theme_mode') == 'light';
     _budgetUntilPeriodEnd = _prefs.getBool('budget_until_period_end') ?? true;
+    _myWalletId = _prefs.getInt('my_wallet_id');
+    _walletsImported = _prefs.getBool('wallets_imported') ?? false;
     _lastBackupAt = DateTime.tryParse(
         _prefs.getString(NotificationService.lastBackupKey) ?? '');
     _ready = true;
@@ -89,6 +95,23 @@ class AppState extends ChangeNotifier {
     _budgetUntilPeriodEnd = value;
     notifyListeners();
     await _prefs.setBool('budget_until_period_end', value);
+  }
+
+  /// محفظة المسجّل (null = لم يختر بعد).
+  Future<void> setMyWalletId(int? id) async {
+    _myWalletId = id;
+    if (id == null) {
+      await _prefs.remove('my_wallet_id');
+    } else {
+      await _prefs.setInt('my_wallet_id', id);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setWalletsImported(bool value) async {
+    _walletsImported = value;
+    await _prefs.setBool('wallets_imported', value);
+    notifyListeners();
   }
 
   /// يُستدعى بعد حفظ نسخة احتياطية بنجاح.
