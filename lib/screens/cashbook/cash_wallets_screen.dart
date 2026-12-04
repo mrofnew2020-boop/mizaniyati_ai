@@ -185,9 +185,81 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
     if (saved == true && mounted) _load(spinner: false);
   }
 
+  /// بعد أي تعديل أو حذف: تحديث الشاشة ثم تنبيه إن صار أي رصيد بالسالب.
+  Future<void> _afterChange() async {
+    await _load(spinner: false);
+    if (!mounted) return;
+    final s = _summary;
+    if (s == null) return;
+    final neg = <String>[
+      if (s.cash.negative) s.cash.title,
+      for (final w in s.wallets)
+        if (w.negative) w.title,
+    ];
+    if (neg.isNotEmpty) {
+      _snack('تنبيه: رصيد ${neg.join('، ')} بالسالب. راجع الأرصدة أو المصروفات.');
+    }
+  }
+
+  String _transferDesc(CashTransfer t, CashDaySummary s) =>
+      'من ${_accName(t.fromKind, t.fromWalletId, s)} '
+      'إلى ${_accName(t.toKind, t.toWalletId, s)}';
+
+  Future<void> _editTransfer(CashTransfer t) async {
+    final s = _summary;
+    if (s == null) return;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: pal.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _TransferSheet(
+        pal: pal,
+        day: _day,
+        wallets: s.wallets.map((a) => a.wallet!).toList(),
+        direction: 0,
+        walletId: null,
+        svc: _svc,
+        existing: t,
+        isToday: _isToday,
+        lockedLabel: _transferDesc(t, s),
+      ),
+    );
+    if (saved == true && mounted) await _afterChange();
+  }
+
   Future<void> _deleteTransfer(CashTransfer t) async {
+    final s = _summary;
+    final desc = s == null ? '' : '${_transferDesc(t, s)}\n';
+    final pastNote = _isToday
+        ? ''
+        : '\n\nتنبيه: هذا ليس يوم اليوم، والحذف يغيّر أرصدة الأيام التالية.';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: pal.cardElevated,
+        title: Text('حذف التحويل؟', style: TextStyle(color: pal.textPrimary)),
+        content: Text(
+          '$desc'
+          'المبلغ: ${CurrencyFormatter.format(t.amount)}\n\n'
+          'ستُعاد أرصدة الحسابات المرتبطة به تلقائياً، وقد يصير رصيدها '
+          'بالسالب إن كان قد صُرف منها.$pastNote',
+          style: TextStyle(color: pal.textSecondary, fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('حذف', style: TextStyle(color: pal.danger))),
+        ],
+      ),
+    );
+    if (ok != true) return;
     await _svc.deleteTransfer(t.id);
-    if (mounted) _load(spinner: false);
+    if (mounted) await _afterChange();
   }
 
   Future<int?> _pickWallet() {
@@ -281,6 +353,7 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
             ),
     );
   }
+
   Widget _dateBar() {
     return GlassCard(
       radius: 16,
@@ -595,7 +668,8 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
       ),
     );
   }
-       String _accName(String kind, int? wid, CashDaySummary s) {
+
+  String _accName(String kind, int? wid, CashDaySummary s) {
     if (kind == AccountKind.bank) return 'البنك';
     if (kind == AccountKind.cash) return 'كاش المنزل';
     for (final a in s.wallets) {
@@ -637,6 +711,13 @@ class _CashWalletsScreenState extends State<CashWalletsScreen> {
                       style: TextStyle(
                           color: pal.textPrimary,
                           fontWeight: FontWeight.w700)),
+                  IconButton(
+                    tooltip: 'تعديل',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.edit_outlined,
+                        size: 18, color: pal.primaryBlue),
+                    onPressed: () => _editTransfer(t),
+                  ),
                   IconButton(
                     tooltip: 'حذف',
                     visualDensity: VisualDensity.compact,
@@ -778,6 +859,9 @@ class _TransferSheet extends StatefulWidget {
   final int direction; // 0 كاش←محفظة، 1 محفظة←كاش، 2 بنك←كاش
   final int? walletId;
   final WalletService svc;
+  final CashTransfer? existing; // عند التعديل
+  final bool isToday;
+  final String? lockedLabel; // وصف التحويل عند تعذّر تغيير اتجاهه
 
   const _TransferSheet({
     required this.pal,
@@ -786,6 +870,9 @@ class _TransferSheet extends StatefulWidget {
     required this.direction,
     required this.walletId,
     required this.svc,
+    this.existing,
+    this.isToday = true,
+    this.lockedLabel,
   });
 
   @override
@@ -793,7 +880,7 @@ class _TransferSheet extends StatefulWidget {
 }
 
 class _TransferSheetState extends State<_TransferSheet> {
-  late int _dir = widget.direction;
+  late int _dir;
   int? _walletId;
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
@@ -802,11 +889,41 @@ class _TransferSheetState extends State<_TransferSheet> {
 
   AppPalette get pal => widget.pal;
 
+  bool get _editing => widget.existing != null;
+
+  // تحويل باتجاه غير مدعوم في النافذة (مثل محفظة ← محفظة): نعدّل المبلغ والملاحظة فقط
+  bool get _dirLocked => _editing && _dir == -1;
+
+  static int _dirOf(CashTransfer t) {
+    if (t.fromKind == AccountKind.cash && t.toKind == AccountKind.wallet) {
+      return 0;
+    }
+    if (t.fromKind == AccountKind.wallet && t.toKind == AccountKind.cash) {
+      return 1;
+    }
+    if (t.fromKind == AccountKind.bank && t.toKind == AccountKind.cash) {
+      return 2;
+    }
+    return -1;
+  }
+
   @override
   void initState() {
     super.initState();
-    _walletId = widget.walletId ??
-        (widget.wallets.isEmpty ? null : widget.wallets.first.id);
+    final t = widget.existing;
+    final firstWallet =
+        widget.wallets.isEmpty ? null : widget.wallets.first.id;
+    if (t == null) {
+      _dir = widget.direction;
+      _walletId = widget.walletId ?? firstWallet;
+    } else {
+      _dir = _dirOf(t);
+      _walletId = t.toKind == AccountKind.wallet
+          ? t.toWalletId
+          : (t.fromKind == AccountKind.wallet ? t.fromWalletId : firstWallet);
+      _amountCtrl.text = _fmtNum(t.amount);
+      _noteCtrl.text = t.note ?? '';
+    }
   }
 
   @override
@@ -823,7 +940,7 @@ class _TransferSheetState extends State<_TransferSheet> {
       setState(() => _error = 'اكتب مبلغاً صالحاً');
       return;
     }
-    if (_dir != 2 && _walletId == null) {
+    if (!_dirLocked && _dir != 2 && _walletId == null) {
       setState(() => _error = 'اختر المحفظة');
       return;
     }
@@ -832,6 +949,27 @@ class _TransferSheetState extends State<_TransferSheet> {
       _error = null;
     });
     final note = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
+    final old = widget.existing;
+    if (old != null) {
+      await widget.svc.updateTransfer(
+        id: old.id,
+        fromKind: _dirLocked
+            ? old.fromKind
+            : (_dir == 0
+                ? AccountKind.cash
+                : (_dir == 1 ? AccountKind.wallet : AccountKind.bank)),
+        fromWalletId: _dirLocked ? old.fromWalletId : (_dir == 1 ? _walletId : null),
+        toKind: _dirLocked
+            ? old.toKind
+            : (_dir == 0 ? AccountKind.wallet : AccountKind.cash),
+        toWalletId: _dirLocked ? old.toWalletId : (_dir == 0 ? _walletId : null),
+        amount: amount,
+        note: note,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+      return;
+    }
     await widget.svc.addTransfer(
       day: widget.day,
       fromKind: _dir == 0
@@ -861,7 +999,7 @@ class _TransferSheetState extends State<_TransferSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('تحويل',
+            Text(_editing ? 'تعديل التحويل' : 'تحويل',
                 style: TextStyle(
                     color: pal.textPrimary,
                     fontSize: 18,
@@ -869,29 +1007,49 @@ class _TransferSheetState extends State<_TransferSheet> {
             const SizedBox(height: 4),
             Text(DateHelper.formatArabic(widget.day),
                 style: TextStyle(color: pal.textMuted, fontSize: 12)),
+            if (_editing && !widget.isToday) ...[
+              const SizedBox(height: 6),
+              Text(
+                'هذا التحويل في يوم غير اليوم؛ تعديله يغيّر أرصدة الأيام التالية.',
+                style: TextStyle(
+                    color: pal.warning,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600),
+              ),
+            ],
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('كاش ← محفظة'),
-                  selected: _dir == 0,
-                  onSelected: (_) => setState(() => _dir = 0),
-                ),
-                ChoiceChip(
-                  label: const Text('محفظة ← كاش'),
-                  selected: _dir == 1,
-                  onSelected: (_) => setState(() => _dir = 1),
-                ),
-                ChoiceChip(
-                  label: const Text('بنك ← كاش'),
-                  selected: _dir == 2,
-                  onSelected: (_) => setState(() => _dir = 2),
-                ),
-              ],
-            ),
+            if (_dirLocked) ...[
+              Text(widget.lockedLabel ?? '',
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('اتجاه هذا التحويل ثابت؛ يمكنك تعديل المبلغ والملاحظة.',
+                  style: TextStyle(color: pal.textMuted, fontSize: 12)),
+            ] else
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('كاش ← محفظة'),
+                    selected: _dir == 0,
+                    onSelected: (_) => setState(() => _dir = 0),
+                  ),
+                  ChoiceChip(
+                    label: const Text('محفظة ← كاش'),
+                    selected: _dir == 1,
+                    onSelected: (_) => setState(() => _dir = 1),
+                  ),
+                  ChoiceChip(
+                    label: const Text('بنك ← كاش'),
+                    selected: _dir == 2,
+                    onSelected: (_) => setState(() => _dir = 2),
+                  ),
+                ],
+              ),
             const SizedBox(height: 12),
-            if (_dir != 2) ...[
+            if (!_dirLocked && _dir != 2) ...[
               DropdownButtonFormField<int>(
                 value: widget.wallets.any((w) => w.id == _walletId)
                     ? _walletId
@@ -935,7 +1093,7 @@ class _TransferSheetState extends State<_TransferSheet> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _saving ? null : _save,
-                child: const Text('حفظ التحويل'),
+                child: Text(_editing ? 'حفظ التعديل' : 'حفظ التحويل'),
               ),
             ),
           ],
@@ -943,4 +1101,4 @@ class _TransferSheetState extends State<_TransferSheet> {
       ),
     );
   }
-}     
+}
