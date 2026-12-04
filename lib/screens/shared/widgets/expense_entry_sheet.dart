@@ -21,7 +21,8 @@ class ExpenseSaveResult {
 }
 
 /// نافذة إضافة/تعديل مصروف (للمدير والمسجِّل).
-/// صف «مصدر الدفع» (كاش | محفظة | بنك) يظهر للمدير فقط.
+/// المدير: صف «مصدر الدفع» (كاش | محفظة | بنك).
+/// المسجّل (بعد اختيار محفظته): صف «تحميل المصروف على» (كاش | محفظته).
 class ExpenseEntrySheet {
   ExpenseEntrySheet._();
 
@@ -45,6 +46,7 @@ class ExpenseEntrySheet {
         provider: provider,
         userName: appState.userName,
         showCash: appState.isManager,
+        recorderWalletId: appState.isRecorder ? appState.myWalletId : null,
         existing: existing,
       ),
     );
@@ -57,6 +59,7 @@ class _EntryBody extends StatefulWidget {
   final ExpenseProvider provider;
   final String userName;
   final bool showCash;
+  final int? recorderWalletId; // محفظة المسجّل (null = ليست في وضع المسجّل)
   final Expense? existing;
 
   const _EntryBody({
@@ -65,6 +68,7 @@ class _EntryBody extends StatefulWidget {
     required this.provider,
     required this.userName,
     required this.showCash,
+    required this.recorderWalletId,
     required this.existing,
   });
 
@@ -95,6 +99,7 @@ class _EntryBodyState extends State<_EntryBody> {
 
   AppPalette get pal => widget.pal;
   bool get _isEdit => widget.existing != null;
+  bool get _recMode => widget.recorderWalletId != null;
 
   static String _fmt(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
@@ -127,7 +132,12 @@ class _EntryBodyState extends State<_EntryBody> {
     _date = e == null ? DateTime.now() : DateTime.parse(e.date);
     _paySource = e?.paySource;
     _payWalletId = e?.payWalletId;
-    if (widget.showCash) _loadWallets();
+    // المسجّل: الافتراضي تحميل المصروف الجديد على محفظته
+    if (_recMode && e == null) {
+      _paySource = PaySource.wallet;
+      _payWalletId = widget.recorderWalletId;
+    }
+    if (widget.showCash || _recMode) _loadWallets();
     if (_isEdit) {
       _loadExistingSource();
     } else {
@@ -254,6 +264,16 @@ class _EntryBodyState extends State<_EntryBody> {
     });
   }
 
+  // المسجّل: اختيار إلزامي بين كاش ومحفظته (لا يمكن تركه فارغاً)
+  void _recSelect(String source) {
+    setState(() {
+      _sourceTouched = true;
+      _paySource = source;
+      _payWalletId =
+          source == PaySource.wallet ? widget.recorderWalletId : null;
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
 
@@ -265,7 +285,14 @@ class _EntryBodyState extends State<_EntryBody> {
 
     String? src = _paySource;
     int? wid = _payWalletId;
-    if (widget.showCash) {
+    if (_recMode) {
+      if (src == PaySource.cash) {
+        wid = null;
+      } else {
+        src = PaySource.wallet;
+        wid = widget.recorderWalletId;
+      }
+    } else if (widget.showCash) {
       if (src == PaySource.wallet && wid == null) {
         setState(() => _error = 'اختر المحفظة التي دُفع منها');
         return;
@@ -371,6 +398,45 @@ class _EntryBodyState extends State<_EntryBody> {
           },
         ),
       ),
+    );
+  }
+
+  // قسم المسجّل: تحميل المصروف على كاش أو على محفظته (يظهر اسمها)
+  Widget _recorderSourceSection() {
+    final rid = widget.recorderWalletId;
+    final matches = _wallets.where((w) => w.id == rid);
+    final walletName = matches.isEmpty ? 'محفظتي' : matches.first.name;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.payments_outlined, color: pal.primaryBlue, size: 20),
+            const SizedBox(width: 8),
+            Text('تحميل المصروف على',
+                style: TextStyle(
+                    color: pal.textPrimary, fontWeight: FontWeight.w600)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('كاش'),
+              selected: _paySource == PaySource.cash,
+              onSelected: (_) => _recSelect(PaySource.cash),
+            ),
+            ChoiceChip(
+              avatar: const Icon(Icons.account_balance_wallet_outlined,
+                  size: 16),
+              label: Text(walletName),
+              selected: _paySource != PaySource.cash,
+              onSelected: (_) => _recSelect(PaySource.wallet),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -530,6 +596,9 @@ class _EntryBodyState extends State<_EntryBody> {
             if (widget.showCash) ...[
               const SizedBox(height: 16),
               _sourceSection(),
+            ] else if (_recMode) ...[
+              const SizedBox(height: 16),
+              _recorderSourceSection(),
             ],
             if (_error != null) ...[
               const SizedBox(height: 6),
