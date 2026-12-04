@@ -1,10 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/glass.dart';
 import '../../../providers/app_state.dart';
+import '../../../services/wallet_service.dart';
 import '../../analysis/analysis_screen.dart';
 import '../../ai/ai_assistant_screen.dart';
 import '../../backup/backup_screen.dart';
@@ -15,11 +17,20 @@ import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
 import '../../inventory/inventory_screen.dart';
 import '../../profile/profile_screen.dart';
+import '../../recorder/my_wallet_screen.dart';
 import '../../reminders/reminders_screen.dart';
 import '../../scenarios/scenarios_screen.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
+
+  // المدير يرسل قائمة أسماء المحافظ للمسجّل (بدون أي أرصدة)
+  Future<void> _shareWallets(BuildContext context) async {
+    Navigator.pop(context);
+    final file = await WalletService().exportWalletList();
+    await Share.shareXFiles([XFile(file.path)],
+        subject: 'قائمة المحافظ للمسجّل');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,11 +120,13 @@ class AppDrawer extends StatelessWidget {
                           _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
                           _item(context, icon: Icons.fact_check_outlined, label: 'الجرد', screen: const InventoryScreen()),
                           _item(context, icon: Icons.account_balance_wallet_outlined, label: 'النقدية والمحافظ', screen: const CashWalletsScreen()),
+                          _item(context, icon: Icons.ios_share, label: 'تصدير المحافظ للمسجّل', onTap: () => _shareWallets(context)),
                           _item(context, icon: Icons.insights, label: 'السيناريوهات', screen: const ScenariosScreen()),
                           _item(context, icon: Icons.analytics_outlined, label: 'التحليل', screen: const AnalysisScreen()),
                           _item(context, icon: Icons.auto_awesome, label: 'المستشار الذكي', screen: const AiAssistantScreen()),
                           _item(context, icon: Icons.download_outlined, label: 'استيراد مصروفات', screen: const ImportReviewScreen()),
                         ] else ...[
+                          _item(context, icon: Icons.account_balance_wallet_outlined, label: 'محفظتي', screen: const MyWalletScreen()),
                           _item(context, icon: Icons.shopping_cart_outlined, label: 'المصروفات', screen: const ExpensesScreen()),
                         ],
                         _item(context, icon: Icons.person_outline, label: 'الملف الشخصي', screen: const ProfileScreen()),
