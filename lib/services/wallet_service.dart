@@ -436,6 +436,44 @@ class WalletService {
     await db.delete('cash_transfers', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// تعديل تحويل موجود (يبقى تاريخه كما هو).
+  Future<void> updateTransfer({
+    required int id,
+    required String fromKind,
+    int? fromWalletId,
+    required String toKind,
+    int? toWalletId,
+    required double amount,
+    String? note,
+  }) async {
+    final db = await _db.database;
+    await db.update(
+      'cash_transfers',
+      {
+        'from_kind': fromKind,
+        'from_wallet_id': fromWalletId,
+        'to_kind': toKind,
+        'to_wallet_id': toWalletId,
+        'amount': amount,
+        'note': note,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// الأرصدة المضافة إلى محفظة في يوم معيّن (الوارد فقط).
+  Future<List<CashTransfer>> walletFundingOn(DateTime day, int walletId) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'cash_transfers',
+      where: "to_kind = 'wallet' AND to_wallet_id = ? AND date = ?",
+      whereArgs: [walletId, _dbDay(day)],
+      orderBy: 'id ASC',
+    );
+    return rows.map(CashTransfer.fromMap).toList();
+  }
+
   // ===== مصدر دفع المصروف =====
 
   Future<void> setExpenseSource(
