@@ -89,6 +89,36 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
     }
   }
 
+  // تعديل مصروف مسجَّل (نفس نموذج الإدخال)
+  Future<void> _editExpense(Expense e) async {
+    final result = await ExpenseEntrySheet.show(context, existing: e);
+    if (result == null || !mounted) return;
+    await _loadWallet();
+  }
+
+  Future<bool> _confirmDelete() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: pal.cardElevated,
+        title: Text('حذف المصروف', style: TextStyle(color: pal.textPrimary)),
+        content: Text('هل أنت متأكد من حذف هذا المصروف نهائياً؟',
+            style: TextStyle(color: pal.textSecondary)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('حذف', style: TextStyle(color: pal.danger)),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
@@ -172,11 +202,20 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    Text('مصروفات اليوم',
-                        style: TextStyle(
-                            color: pal.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700)),
+                    Row(
+                      children: [
+                        Text('مصروفات اليوم',
+                            style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700)),
+                        const Spacer(),
+                        if (todayExpenses.isNotEmpty)
+                          Text('اضغط للتعديل • اسحب للحذف',
+                              style: TextStyle(
+                                  color: pal.textMuted, fontSize: 11)),
+                      ],
+                    ),
                     const SizedBox(height: 10),
                     if (todayExpenses.isEmpty)
                       Center(
@@ -349,50 +388,77 @@ class _RecorderHomeScreenState extends State<RecorderHomeScreen> {
       fallbackName: e.categoryNameSnapshot,
     );
     final src = _sourceLabel(e);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: pal.isLight ? pal.divider : Colors.white.withOpacity(0.05)),
+    return Dismissible(
+      key: ValueKey('rec_exp_${e.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: pal.danger,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Icon(Icons.delete, color: Colors.white),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-                color: style.color.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(12)),
-            child: Icon(style.icon, color: style.color, size: 20),
+      confirmDismiss: (_) => _confirmDelete(),
+      onDismissed: (_) async {
+        await context.read<ExpenseProvider>().deleteExpense(e.id!);
+        if (mounted) await _loadWallet();
+      },
+      child: InkWell(
+        onTap: () => _editExpense(e),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: pal.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: pal.isLight
+                    ? pal.divider
+                    : Colors.white.withOpacity(0.05)),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.categoryNameSnapshot,
-                    style: TextStyle(
-                        color: pal.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600)),
-                if (e.note != null && e.note!.isNotEmpty)
-                  Text(e.note!,
-                      style: TextStyle(color: pal.textMuted, fontSize: 11)),
-                if (src != null)
-                  Text(src,
-                      style: TextStyle(color: pal.primaryBlue, fontSize: 11)),
-              ],
-            ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                    color: style.color.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(12)),
+                child: Icon(style.icon, color: style.color, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(e.categoryNameSnapshot,
+                        style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                    if (e.note != null && e.note!.isNotEmpty)
+                      Text(e.note!,
+                          style:
+                              TextStyle(color: pal.textMuted, fontSize: 11)),
+                    if (src != null)
+                      Text(src,
+                          style: TextStyle(
+                              color: pal.primaryBlue, fontSize: 11)),
+                  ],
+                ),
+              ),
+              Text(CurrencyFormatter.formatShort(e.amount),
+                  style: TextStyle(
+                      color: pal.primaryPink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700)),
+            ],
           ),
-          Text(CurrencyFormatter.formatShort(e.amount),
-              style: TextStyle(
-                  color: pal.primaryPink,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700)),
-        ],
+        ),
       ),
     );
   }
