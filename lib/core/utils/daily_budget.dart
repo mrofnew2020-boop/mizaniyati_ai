@@ -112,6 +112,8 @@ class DailyBudgetCalculator {
         title: 'لا توجد ميزانية آمنة اليوم',
         message: 'صرفت $spent ج.م اليوم بينما رصيد الفترة لا يسمح بميزانية يومية.',
         severity: AlertSeverity.danger,
+        key: 'daily_budget',
+        type: 'daily_budget',
       );
     }
 
@@ -122,6 +124,8 @@ class DailyBudgetCalculator {
         title: 'تجاوزت الميزانية اليومية الآمنة',
         message: 'صرفت $spent من $cap ج.م اليوم ($pct%).',
         severity: AlertSeverity.danger,
+        key: 'daily_budget',
+        type: 'daily_budget',
       );
     }
     return AlertItem(
@@ -129,6 +133,8 @@ class DailyBudgetCalculator {
       message: 'صرفت $spent من $cap ج.م اليوم ($pct%). '
           'المتبقي: ${(info.startOfDayBudget - info.spentToday).toStringAsFixed(0)} ج.م',
       severity: AlertSeverity.warning,
+      key: 'daily_budget',
+      type: 'daily_budget',
     );
   }
 }
