@@ -1,4 +1,5 @@
 import '../../models/expense.dart';
+import '../../models/expense_category.dart';
 import '../../services/alerts_service.dart';
 import '../constants/app_constants.dart';
 import 'date_helper.dart';
@@ -21,12 +22,17 @@ class DailyBudgetInfo {
   /// إجمالي مصروف اليوم.
   final double spentToday;
 
+  /// مبلغ محجوز لفواتير ثابتة (لها سقف) لم يُسجَّل فيها شيء هذه الفترة،
+  /// وقد خُصم من الميزانية أعلاه.
+  final double reserved;
+
   const DailyBudgetInfo({
     required this.budget,
     required this.remaining,
     required this.total,
     required this.startOfDayBudget,
     required this.spentToday,
+    this.reserved = 0,
   });
 
   /// نسبة ما صُرف اليوم من ميزانية بداية اليوم (0 إذا لا توجد ميزانية).
@@ -46,6 +52,35 @@ class DailyBudgetCalculator {
     return sum;
   }
 
+  /// حجز الفواتير الثابتة المتبقية: لكل تصنيف ثابت له سقف ولم تُسجَّل فيه
+  /// أي دفعة هذه الفترة يُحجز سقفه كاملاً، وأي دفعة تعني أنه دُفع فلا يُحجز له شيء.
+  /// يرجع قيمتين: الآن، وعند بداية اليوم (لتبقى ميزانية بداية اليوم ثابتة
+  /// طوال اليوم ولا تتأثر بدفعة تُسجَّل اليوم).
+  static ({double now, double atDayStart}) fixedReserves(
+    Iterable<ExpenseCategory> categories,
+    Iterable<Expense> expenses,
+    DateTime today,
+  ) {
+    final todayKey = DateHelper.toDbDate(today);
+    final paidNow = <int>{};
+    final paidBefore = <int>{};
+    for (final e in expenses) {
+      final id = e.categoryId;
+      if (id == null || e.amount <= 0) continue;
+      paidNow.add(id);
+      if (e.date != todayKey) paidBefore.add(id);
+    }
+    double now = 0;
+    double start = 0;
+    for (final c in categories) {
+      final id = c.id;
+      if (id == null || c.archived || !c.isFixed || !c.hasCap) continue;
+      if (!paidNow.contains(id)) now += c.cap!;
+      if (!paidBefore.contains(id)) start += c.cap!;
+    }
+    return (now: now, atDayStart: start);
+  }
+
   /// يرجع null إذا تعذّر الحساب (الوضع القديم عند عدم وجود دخل ثابت).
   static DailyBudgetInfo? compute({
     required int payDay,
@@ -55,11 +90,14 @@ class DailyBudgetCalculator {
     required double spentToday,
     DateTime? firstFixedDate, // للوضع القديم فقط
     DateTime? now,
+    double reservedNow = 0, // فواتير ثابتة لم تُدفع (الآن)
+    double reservedAtDayStart = 0, // نفسها عند بداية اليوم
   }) {
     final n = now ?? DateTime.now();
-    final net = income - periodExpense;
+    final net = income - periodExpense - reservedNow;
     // صافي الفترة قبل مصروف اليوم
-    final netAtDayStart = income - (periodExpense - spentToday);
+    final netAtDayStart =
+        income - (periodExpense - spentToday) - reservedAtDayStart;
 
     if (untilPeriodEnd) {
       final today = DateTime.utc(n.year, n.month, n.day);
@@ -75,6 +113,7 @@ class DailyBudgetCalculator {
         total: total,
         startOfDayBudget: netAtDayStart / remaining,
         spentToday: spentToday,
+        reserved: reservedNow,
       );
     }
 
@@ -88,7 +127,21 @@ class DailyBudgetCalculator {
       total: 30,
       startOfDayBudget: netAtDayStart / remaining,
       spentToday: spentToday,
+      reserved: reservedNow,
     );
+  }
+
+  /// حالة الشريط اليومي في الرئيسية: 0 = أخضر (< 75%)، 1 = أصفر (< 100%)، 2 = أحمر.
+  /// منفصلة عن مستوى التنبيه (90% / 100%) ولا تغيّره.
+  static const double bandWarnRatio = 0.75;
+
+  static int band(DailyBudgetInfo? info) {
+    if (info == null || info.spentToday <= 0) return 0;
+    if (info.startOfDayBudget <= 0) return 2;
+    final r = info.ratio;
+    if (r >= 1.0) return 2;
+    if (r >= bandWarnRatio) return 1;
+    return 0;
   }
 
   /// مستوى التنبيه اليومي: 0 = لا تنبيه، 1 = تحذير (≥ 90%)، 2 = خطر (≥ 100%).
