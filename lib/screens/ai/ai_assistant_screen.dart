@@ -20,23 +20,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   // لوحة الألوان الحالية حسب المظهر المختار
   AppPalette get pal => context.palette;
   final _svc = AiBridgeService();
-  List<AiAppInfo> _apps = [];
-  bool _detecting = true;
   bool _building = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _detect();
-  }
-
-  Future<void> _detect() async {
-    final apps = await _svc.detectInstalledApps();
-    if (mounted) setState(() { _apps = apps; _detecting = false; });
-  }
-
-  Future<void> _buildAndCopy() async {
-    setState(() => _building = true);
+  /// يبني نص التقرير من بيانات الفترة الحالية.
+  String _report() {
     final income = context.read<IncomeProvider>().periodTotal;
     final expense = context.read<ExpenseProvider>();
     final categories = context.read<CategoryProvider>();
@@ -52,17 +39,34 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       if (c.hasCap) caps[c.name] = c.cap!;
     }
 
-    final report = _svc.buildReport(
+    return _svc.buildReport(
       totalIncome: income, totalExpense: expense.periodTotal,
       categoryTotals: catTotals, capsByCategory: caps,
       periodStart: start, periodEnd: end, payDay: payDay);
+  }
 
-    await _svc.copyReportToClipboard(report);
+  void _snack(String msg, {Color? color}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: color, content: Text(msg)));
+  }
+
+  /// مشاركة التقرير مباشرة مع تطبيق AI عبر قائمة المشاركة.
+  Future<void> _shareReport() async {
+    setState(() => _building = true);
+    try {
+      await _svc.shareReport(_report());
+    } catch (_) {
+      if (mounted) _snack('تعذّرت المشاركة، جرّب زر النسخ ثم الصق التقرير يدوياً');
+    } finally {
+      if (mounted) setState(() => _building = false);
+    }
+  }
+
+  /// نسخ التقرير للحافظة (خيار احتياطي).
+  Future<void> _copyReport() async {
+    await _svc.copyReportToClipboard(_report());
     if (mounted) {
-      setState(() => _building = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: pal.success,
-        content: Text('تم نسخ التقرير ✓ — الصقه في أي تطبيق AI')));
+      _snack('تم نسخ التقرير ✓ — الصقه في أي تطبيق AI', color: pal.success);
     }
   }
 
@@ -100,7 +104,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            Text('الخطوة 1: أنشئ التقرير',
+            Text('الخطوة 1: شارك التقرير',
               style: TextStyle(color: pal.textPrimary,
                 fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
@@ -112,45 +116,57 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'سيتم إنشاء ملخص مالي ونسخه للحافظة. لن يُرسل أي شيء تلقائياً.',
+                    'سيتم إنشاء ملخص مالي للفترة الحالية. لن يُرسل أي شيء '
+                    'إلا بعد أن تختار أنت التطبيق من قائمة المشاركة.',
                     style: TextStyle(color: pal.textSecondary,
                       fontSize: 13, height: 1.5)),
                   const SizedBox(height: 14),
                   GradientButton(
-                    label: 'توليد التقرير ونسخه',
-                    icon: Icons.auto_awesome, loading: _building,
-                    onPressed: _buildAndCopy),
+                    label: 'مشاركة التقرير مع تطبيق AI',
+                    icon: Icons.share, loading: _building,
+                    onPressed: _shareReport),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _building ? null : _copyReport,
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('نسخ التقرير فقط'),
+                    ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 24),
-            Text('الخطوة 2: افتح تطبيق AI',
+            Text('الخطوة 2: اختر التطبيق',
               style: TextStyle(color: pal.textPrimary,
                 fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
-            if (_detecting)
-              const Center(child: CircularProgressIndicator())
-            else
-              ..._apps.map((app) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: Container(
-                    width: 40, height: 40,
-                    decoration: BoxDecoration(
-                      color: pal.primaryPink.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10)),
-                    child: Icon(Icons.chat_bubble_outline,
-                      color: pal.primaryPink, size: 20)),
-                  title: Text(app.name,
-                    style: TextStyle(color: pal.textPrimary,
-                      fontWeight: FontWeight.w600)),
-                  subtitle: Text('اضغط لفتح التطبيق',
-                    style: TextStyle(color: pal.textMuted, fontSize: 12)),
-                  trailing: Icon(Icons.open_in_new,
-                    color: pal.primaryBlue, size: 18),
-                  onTap: () => _svc.openApp(app.package),
-                ),
-              )),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: pal.card,
+                borderRadius: BorderRadius.circular(16)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.chat_bubble_outline,
+                    color: pal.primaryPink, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'ستظهر قائمة المشاركة: اختر منها ChatGPT أو Gemini أو '
+                      'Claude أو Copilot أو DeepSeek أو Perplexity (ما دام '
+                      'مثبتاً على جوالك). سيفتح التطبيق والتقرير جاهز في خانة '
+                      'الكتابة، فاضغط إرسال.\n\n'
+                      'إن لم يظهر التطبيق في القائمة، استخدم «نسخ التقرير فقط» '
+                      'ثم افتح التطبيق والصق.',
+                      style: TextStyle(color: pal.textSecondary,
+                        fontSize: 13, height: 1.6)),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 40),
           ],
         ),
