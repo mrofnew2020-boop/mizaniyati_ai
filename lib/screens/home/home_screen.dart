@@ -112,6 +112,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       AppState appState, double income, ExpenseProvider expense) {
     final spentToday =
         DailyBudgetCalculator.spentOn(expense.periodExpenses, DateTime.now());
+    // حجز الفواتير الثابتة التي لم تُدفع بعد هذه الفترة
+    final reserve = DailyBudgetCalculator.fixedReserves(
+      context.read<CategoryProvider>().categories,
+      expense.periodExpenses,
+      DateTime.now(),
+    );
     return DailyBudgetCalculator.compute(
       payDay: appState.payDay,
       untilPeriodEnd: appState.budgetUntilPeriodEnd,
@@ -119,8 +125,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       periodExpense: expense.periodTotal,
       spentToday: spentToday,
       firstFixedDate: _firstFixedDate,
+      reservedNow: reserve.now,
+      reservedAtDayStart: reserve.atDayStart,
     );
   }
+
+  /// لون حالة الشريط اليومي: أخضر / أصفر / أحمر.
+  Color _bandColor(int band) =>
+      band == 2 ? p.danger : (band == 1 ? p.warning : p.success);
 
   /// يدمج تنبيه الميزانية اليومية مع باقي التنبيهات مرتبةً حسب الخطورة.
   List<AlertItem> _mergeAlerts(AlertItem? daily) {
@@ -245,6 +257,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final profileProvider = context.watch<ProfileProvider>(); // مراقبة الملف الشخصي
     final income = context.watch<IncomeProvider>().periodTotal;
     final expense = context.watch<ExpenseProvider>();
+    context.watch<CategoryProvider>(); // لإعادة حساب حجز الفواتير الثابتة عند تعديل التصنيفات
     final isManager = appState.isManager;
     final budgetInfo = _dailyInfo(appState, income, expense);
     _allAlerts = _mergeAlerts(DailyBudgetCalculator.alert(budgetInfo));
@@ -376,13 +389,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             Text(
                                               'صرفت اليوم ${CurrencyFormatter.formatShort(budgetInfo.spentToday)} من ${CurrencyFormatter.formatShort(budgetInfo.startOfDayBudget)}',
                                               style: TextStyle(
-                                                color: DailyBudgetCalculator.level(budgetInfo) == 2
-                                                    ? p.danger
-                                                    : DailyBudgetCalculator.level(budgetInfo) == 1
-                                                        ? p.warning
-                                                        : p.textMuted,
+                                                color: _bandColor(DailyBudgetCalculator.band(budgetInfo)),
                                                 fontSize: 10,
                                               ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(4),
+                                              child: LinearProgressIndicator(
+                                                value: budgetInfo.ratio.clamp(0.0, 1.0).toDouble(),
+                                                minHeight: 5,
+                                                backgroundColor: _bandColor(DailyBudgetCalculator.band(budgetInfo)).withOpacity(0.15),
+                                                valueColor: AlwaysStoppedAnimation<Color>(
+                                                    _bandColor(DailyBudgetCalculator.band(budgetInfo))),
+                                              ),
+                                            ),
+                                          ],
+                                          if (budgetInfo.reserved > 0) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'بعد حجز ${CurrencyFormatter.formatShort(budgetInfo.reserved)} لفواتير ثابتة لم تُدفع',
+                                              style: TextStyle(color: p.textMuted, fontSize: 10),
                                             ),
                                           ],
                                         ],
