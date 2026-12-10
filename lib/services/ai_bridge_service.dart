@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/constants/app_constants.dart';
 
@@ -23,6 +24,12 @@ class AiBridgeService {
 
   Future<void> copyReportToClipboard(String report) async {
     await Clipboard.setData(ClipboardData(text: report));
+  }
+
+  /// يفتح قائمة المشاركة ليختار المستخدم تطبيق الذكاء الاصطناعي
+  /// فيصله التقرير مباشرة دون نسخ ولصق.
+  Future<void> shareReport(String report) async {
+    await Share.share(report, subject: 'تقرير ميزانيتي AI');
   }
 
   String buildReport({
