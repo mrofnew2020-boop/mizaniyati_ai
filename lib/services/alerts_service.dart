@@ -11,11 +11,19 @@ class AlertItem {
   final AlertSeverity severity;
   final String? actionHint;
 
+  /// مفتاح ثابت يميّز نفس التنبيه من يوم لآخر (للإغلاق والتأجيل).
+  final String key;
+
+  /// نوع التنبيه (للكتم): income_ratio / cap / spike / daily_budget.
+  final String type;
+
   const AlertItem({
     required this.title,
     required this.message,
     this.severity = AlertSeverity.info,
     this.actionHint,
+    this.key = '',
+    this.type = '',
   });
 }
 
@@ -38,6 +46,8 @@ class AlertsService {
             'صرفت ${(ratio * 100).toStringAsFixed(0)}% من دخل الشهر. '
             'المتبقي: ${(totalIncome - totalExpense).toStringAsFixed(0)} ج.م',
         severity: ratio >= 1.0 ? AlertSeverity.danger : AlertSeverity.warning,
+        key: 'income_ratio',
+        type: 'income_ratio',
       ));
     }
 
@@ -54,6 +64,8 @@ class AlertsService {
             message: 'صرفت ${currentTotal.toStringAsFixed(0)} من سقف '
                 '${cat.cap!.toStringAsFixed(0)} ج.م',
             severity: AlertSeverity.danger,
+            key: 'cap:${cat.id}',
+            type: 'cap',
           ));
         } else if (currentTotal >= cat.cap! * 0.85) {
           alerts.add(AlertItem(
@@ -61,6 +73,8 @@ class AlertsService {
             message:
                 'استهلكت ${((currentTotal / cat.cap!) * 100).toStringAsFixed(0)}%',
             severity: AlertSeverity.warning,
+            key: 'cap:${cat.id}',
+            type: 'cap',
           ));
         }
       }
@@ -76,6 +90,8 @@ class AlertsService {
               message: 'هذا الشهر: ${currentTotal.toStringAsFixed(0)} ج.م — '
                   'المعتاد: ${avg.toStringAsFixed(0)} ج.م',
               severity: AlertSeverity.warning,
+              key: 'spike:${cat.id}',
+              type: 'spike',
             ));
           }
         }
