@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../models/expense.dart';
+import 'item_service.dart';
 
 enum ImportStatus { fresh, duplicate, suspect }
 
@@ -49,6 +50,17 @@ class FullBackupInfo {
 class ExportImportService {
   final _db = DatabaseHelper.instance;
 
+  /// بيانات النسخة الكاملة مضافاً إليها أصناف المصروفات.
+  Future<Map<String, dynamic>> _fullBackupData() async {
+    final data = await _db.getFullBackupData();
+    try {
+      data['expense_items'] = await ItemService().allRows();
+    } catch (_) {
+      // فشل قراءة الأصناف لا يمنع بقية النسخة
+    }
+    return data;
+  }
+
   Future<File> exportPeriod({
     required String memberName,
     required DateTime start,
@@ -77,7 +89,7 @@ class ExportImportService {
   }
 
   Future<String?> backupFullDatabase(String defaultFileName) async {
-    final data = await _db.getFullBackupData();
+    final data = await _fullBackupData();
     final jsonString = const JsonEncoder.withIndent('  ').convert(data);
     String? outputFile = await FilePicker.platform.saveFile(
       dialogTitle: 'اختر مكان حفظ النسخة الاحتياطية',
@@ -120,7 +132,7 @@ class ExportImportService {
       final stamp =
           DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
       final file = File('${folder.path}/before_restore_$stamp.json');
-      final data = await _db.getFullBackupData();
+      final data = await _fullBackupData();
       await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
 
       final files = folder.listSync().whereType<File>().toList()
@@ -161,6 +173,8 @@ class ExportImportService {
         final db = await _db.database;
         await db.transaction((txn) async {
           // مسح البيانات القديمة (لتفادي التعارض)
+          await ItemService.ensureTable(txn);
+          await txn.delete('expense_items');
           await txn.delete('cash_transfers');
           await txn.delete('balance_checkpoints');
           await txn.delete('expense_wallet_balances');
@@ -188,6 +202,10 @@ class ExportImportService {
           }
           for (final row in (map['expenses'] as List)) {
             await txn.insert('expenses', Map<String, dynamic>.from(row));
+          }
+          // أصناف المصروفات: النسخ القديمة لا تحتويها
+          for (final row in ((map['expense_items'] as List?) ?? const [])) {
+            await txn.insert('expense_items', Map<String, dynamic>.from(row));
           }
           // المحافظ وأرصدتها: النسخ القديمة لا تحتويها، فنعيد المحافظ الأربع الافتراضية
           final walletRows = (map['wallets'] as List?) ?? const [];
