@@ -6,12 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/utils/date_helper.dart';
 import '../../../models/expense.dart';
+import '../../../models/expense_item.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/wallet.dart';
 import '../../../providers/app_state.dart';
 import '../../../providers/category_provider.dart';
 import '../../../providers/expense_provider.dart';
 import '../../../services/expense_service.dart';
+import '../../../services/item_service.dart';
 import '../../../services/wallet_service.dart';
 
 class ExpenseSaveResult {
@@ -97,6 +99,15 @@ class _EntryBodyState extends State<_EntryBody> {
   List<double> _quickAmounts = [];
   int? _suggestedCatId;
 
+  // ---- تفصيل الأصناف (اختياري) ----
+  /// تصنيفات يُفتح فيها تفصيل الأصناف تلقائياً.
+  static const _autoItemCats = {'بقالة', 'لحمة', 'فراخ و بانيه', 'خضار'};
+  final _itemSvc = ItemService();
+  final List<_ItemRow> _rows = [];
+  bool? _itemsToggle; // null = حسب التصنيف، وإلا اختيار المستخدم
+  bool _itemsLoaded = false; // عند التعديل: لا نستبدل الأصناف قبل تحميلها
+  bool _amountAuto = false; // المبلغ مأخوذ من مجموع الأصناف ولم يعدّله المستخدم
+
   AppPalette get pal => widget.pal;
   bool get _isEdit => widget.existing != null;
   bool get _recMode => widget.recorderWalletId != null;
@@ -138,8 +149,10 @@ class _EntryBodyState extends State<_EntryBody> {
       _payWalletId = widget.recorderWalletId;
     }
     if (widget.showCash || _recMode) _loadWallets();
+    _rows.add(_ItemRow());
     if (_isEdit) {
       _loadExistingSource();
+      _loadExistingItems();
     } else {
       _noteCtrl.addListener(_onNoteChanged);
       _loadLastCategory();
@@ -229,6 +242,9 @@ class _EntryBodyState extends State<_EntryBody> {
   @override
   void dispose() {
     _debounce?.cancel();
+    for (final r in _rows) {
+      r.dispose();
+    }
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
@@ -277,7 +293,41 @@ class _EntryBodyState extends State<_EntryBody> {
   Future<void> _save() async {
     if (_saving) return;
 
-    final amount = _parse(_amountCtrl.text);
+    // الأصناف: صف ناقص (اسم بلا سعر أو العكس) يُرفض بدل أن يُهمل بصمت
+    final items = <ExpenseItem>[];
+    for (final r in _rows) {
+      final n = r.name.text.trim();
+      final a = _parse(r.amount.text);
+      if (n.isEmpty && (a == null || a <= 0)) continue;
+      if (n.isEmpty) {
+        setState(() {
+          _itemsToggle = true;
+          _error = 'اكتب اسم الصنف الذي سعره ${r.amount.text.trim()}';
+        });
+        return;
+      }
+      if (a == null || a <= 0) {
+        setState(() {
+          _itemsToggle = true;
+          _error = 'اكتب سعر الصنف: $n';
+        });
+        return;
+      }
+      final u = r.unit.text.trim();
+      items.add(ExpenseItem(
+        name: n,
+        amount: a,
+        qty: _parse(r.qty.text),
+        unit: u.isEmpty ? null : u,
+      ));
+    }
+    final itemsSum = items.fold<double>(0, (s, i) => s + i.amount);
+
+    var amount = _parse(_amountCtrl.text);
+    // المبلغ لا يقل عن مجموع الأصناف
+    if (itemsSum > 0 && (amount == null || amount < itemsSum)) {
+      amount = itemsSum;
+    }
     if (amount == null || amount <= 0) {
       setState(() => _error = 'اكتب مبلغ المصروف');
       return;
@@ -304,7 +354,12 @@ class _EntryBodyState extends State<_EntryBody> {
     }
 
     final cat = widget.cats.firstWhere((c) => c.id == _catId);
-    final note = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
+    var note = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
+    // ملاحظة فارغة + أصناف: نملؤها بأسماء الأصناف (فتبقى مفيدة لاقتراح التصنيف)
+    if (note == null && items.isNotEmpty) {
+      final joined = items.map((i) => i.name).join('، ');
+      note = joined.length > 100 ? '${joined.substring(0, 100)}…' : joined;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -322,6 +377,7 @@ class _EntryBodyState extends State<_EntryBody> {
         memberName: widget.userName,
         paySource: src,
         payWalletId: wid,
+        items: items.isEmpty ? null : items,
       );
       // تذكّر هذا التصنيف للمرة القادمة
       try {
@@ -344,12 +400,274 @@ class _EntryBodyState extends State<_EntryBody> {
           paySource: src,
           payWalletId: wid,
         ),
+        items: _itemsLoaded ? items : null,
       );
     }
 
     if (!mounted) return;
     Navigator.pop(
         context, ExpenseSaveResult(status: status, categoryName: cat.name));
+  }
+
+  // ---------- تفصيل الأصناف ----------
+
+  bool get _itemsOpen {
+    if (_itemsToggle != null) return _itemsToggle!;
+    final cat = widget.cats.where((c) => c.id == _catId);
+    return cat.isNotEmpty && _autoItemCats.contains(cat.first.name.trim());
+  }
+
+  Future<void> _loadExistingItems() async {
+    final id = widget.existing?.id;
+    if (id == null) return;
+    final list = await _itemSvc.itemsOf(id);
+    if (!mounted) return;
+    setState(() {
+      if (list.isNotEmpty) {
+        for (final r in _rows) {
+          r.dispose();
+        }
+        _rows
+          ..clear()
+          ..addAll(list.map((it) {
+            final r = _ItemRow();
+            r.name.text = it.name;
+            r.amount.text = _fmt(it.amount);
+            if (it.qty != null) {
+              r.qty.text = _fmt(it.qty!);
+              r.showQty = true;
+            }
+            r.unit.text = it.unit ?? '';
+            if ((it.unit ?? '').isNotEmpty) r.showQty = true;
+            return r;
+          }));
+        _itemsToggle ??= true;
+      }
+      _itemsLoaded = true;
+    });
+  }
+
+  double _itemsSum() {
+    double s = 0;
+    for (final r in _rows) {
+      final a = _parse(r.amount.text);
+      if (a != null && a > 0) s += a;
+    }
+    return s;
+  }
+
+  // يحدّث المبلغ من مجموع الأصناف: يرفعه إن قلّ عنه، ويتبعه ما دام لم يعدّله المستخدم
+  void _syncAmountFromItems() {
+    final sum = _itemsSum();
+    final amount = _parse(_amountCtrl.text);
+    if (sum > 0) {
+      if (amount == null || amount < sum - 0.001 || _amountAuto) {
+        final t = _fmt(sum);
+        _amountCtrl.value = TextEditingValue(
+          text: t,
+          selection: TextSelection.collapsed(offset: t.length),
+        );
+        _amountAuto = true;
+      }
+    } else if (_amountAuto) {
+      _amountCtrl.clear();
+      _amountAuto = false;
+    }
+    setState(() {});
+  }
+
+  void _onItemNameChanged(_ItemRow r) {
+    r.timer?.cancel();
+    r.timer = Timer(const Duration(milliseconds: 350), () async {
+      final q = r.name.text;
+      final list =
+          q.trim().length < 2 ? <ItemSuggestion>[] : await _itemSvc.suggest(q);
+      if (!mounted || r.name.text != q) return;
+      setState(() => r.sugg = list);
+    });
+  }
+
+  void _applySuggestion(_ItemRow r, ItemSuggestion s) {
+    r.name.text = s.name;
+    if (r.amount.text.trim().isEmpty) r.amount.text = _fmt(s.lastAmount);
+    if (s.lastQty != null && r.qty.text.trim().isEmpty) {
+      r.qty.text = _fmt(s.lastQty!);
+      r.unit.text = s.lastUnit ?? '';
+      r.showQty = true;
+    }
+    r.sugg = [];
+    _syncAmountFromItems();
+  }
+
+  void _removeRow(_ItemRow r) {
+    setState(() {
+      _rows.remove(r);
+      r.dispose();
+      if (_rows.isEmpty) _rows.add(_ItemRow());
+    });
+    _syncAmountFromItems();
+  }
+
+  Widget _itemsSection() {
+    final open = _itemsOpen;
+    final sum = _itemsSum();
+    final amount = _parse(_amountCtrl.text);
+    final count = _rows
+        .where((r) => r.name.text.trim().isNotEmpty || r.amount.text.trim().isNotEmpty)
+        .length;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: pal.primaryBlue.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _itemsToggle = !open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.shopping_basket_outlined,
+                      color: pal.primaryBlue, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      count > 0
+                          ? 'تفصيل الأصناف ($count)'
+                          : 'تفصيل الأصناف (اختياري)',
+                      style: TextStyle(
+                          color: pal.textPrimary, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more,
+                      color: pal.textMuted),
+                ],
+              ),
+            ),
+          ),
+          if (open) ...[
+            const SizedBox(height: 4),
+            for (final r in _rows) _itemRowWidget(r),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() => _rows.add(_ItemRow())),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('صنف'),
+                ),
+                const Spacer(),
+                if (sum > 0)
+                  Text('المجموع ${_fmt(sum)}',
+                      style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600)),
+              ],
+            ),
+            if (sum > 0 && amount != null && amount > sum + 0.001)
+              Text('غير مفصّل: ${_fmt(amount - sum)}',
+                  style: TextStyle(color: pal.textMuted, fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _itemRowWidget(_ItemRow r) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: r.name,
+                  onChanged: (_) => _onItemNameChanged(r),
+                  decoration: const InputDecoration(
+                      hintText: 'الصنف', isDense: true),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 84,
+                child: TextField(
+                  controller: r.amount,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => _syncAmountFromItems(),
+                  decoration: const InputDecoration(
+                      hintText: 'السعر', isDense: true),
+                ),
+              ),
+              IconButton(
+                tooltip: 'كمية',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.scale_outlined,
+                    size: 18,
+                    color: r.showQty ? pal.primaryBlue : pal.textMuted),
+                onPressed: () => setState(() => r.showQty = !r.showQty),
+              ),
+              IconButton(
+                tooltip: 'حذف الصنف',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 18, color: pal.textMuted),
+                onPressed: () => _removeRow(r),
+              ),
+            ],
+          ),
+          if (r.showQty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 90,
+                    child: TextField(
+                      controller: r.qty,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                          hintText: 'الكمية', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: TextField(
+                      controller: r.unit,
+                      decoration: const InputDecoration(
+                          hintText: 'الوحدة (كيلو...)', isDense: true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (r.sugg.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  for (final s in r.sugg)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text('${s.name} · ${_fmt(s.lastAmount)}',
+                          style: const TextStyle(fontSize: 12)),
+                      onPressed: () => _applySuggestion(r, s),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _quickAmountsRow() {
@@ -366,6 +684,7 @@ class _EntryBodyState extends State<_EntryBody> {
             ActionChip(
               label: Text(_fmt(a)),
               onPressed: () {
+                _amountAuto = false;
                 final t = _fmt(a);
                 _amountCtrl.value = TextEditingValue(
                   text: t,
@@ -535,6 +854,7 @@ class _EntryBodyState extends State<_EntryBody> {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               autofocus: !_isEdit,
+              onChanged: (_) => setState(() => _amountAuto = false),
               decoration: const InputDecoration(
                   hintText: 'المبلغ', prefixIcon: Icon(Icons.attach_money)),
             ),
@@ -563,6 +883,8 @@ class _EntryBodyState extends State<_EntryBody> {
                   hintText: 'ملاحظات (اختياري)', prefixIcon: Icon(Icons.notes)),
             ),
             if (showSuggestion) _suggestionChip(),
+            const SizedBox(height: 12),
+            _itemsSection(),
             const SizedBox(height: 12),
             InkWell(
               onTap: _pickDate,
@@ -620,5 +942,24 @@ class _EntryBodyState extends State<_EntryBody> {
         ),
       ),
     );
+  }
+}
+
+/// صف صنف واحد في قائمة تفصيل الأصناف (حقول + اقتراحات).
+class _ItemRow {
+  final TextEditingController name = TextEditingController();
+  final TextEditingController amount = TextEditingController();
+  final TextEditingController qty = TextEditingController();
+  final TextEditingController unit = TextEditingController();
+  bool showQty = false;
+  List<ItemSuggestion> sugg = [];
+  Timer? timer;
+
+  void dispose() {
+    timer?.cancel();
+    name.dispose();
+    amount.dispose();
+    qty.dispose();
+    unit.dispose();
   }
 }
