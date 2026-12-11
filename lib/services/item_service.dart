@@ -21,6 +21,48 @@ class ItemSuggestion {
   });
 }
 
+/// صنف في دفتر الأصناف (مجمَّع بمفتاحه المطبَّع) مع إحصاءاته.
+class CatalogItem {
+  final String name; // آخر كتابة للاسم
+  final String nameKey;
+  final int count; // عدد مرات تسجيله
+  final int purchaseDays; // عدد الأيام المختلفة التي اشتُري فيها
+  final double lastAmount;
+  final double avgAmount;
+  final double totalSpent;
+  final String lastDate;
+  final double? avgGapDays; // متوسط الفاصل بين يومي شراء (null إن قلّت البيانات)
+  final double? lastQty;
+  final String? lastUnit;
+  const CatalogItem({
+    required this.name,
+    required this.nameKey,
+    required this.count,
+    required this.purchaseDays,
+    required this.lastAmount,
+    required this.avgAmount,
+    required this.totalSpent,
+    required this.lastDate,
+    required this.avgGapDays,
+    required this.lastQty,
+    required this.lastUnit,
+  });
+}
+
+/// عملية شراء واحدة لصنف (لتاريخ الأسعار).
+class ItemPurchase {
+  final String date;
+  final double amount;
+  final double? qty;
+  final String? unit;
+  const ItemPurchase({
+    required this.date,
+    required this.amount,
+    required this.qty,
+    required this.unit,
+  });
+}
+
 /// أصناف المصروفات. الجدول يُنشأ عند أول استخدام (CREATE TABLE IF NOT EXISTS)
 /// دون تغيير إصدار قاعدة البيانات، فلا ترقية ولا مخاطرة على البيانات الحالية.
 class ItemService {
@@ -108,6 +150,72 @@ class ItemService {
         count: counts[k] ?? 1,
       );
     }).toList();
+  }
+
+  /// دفتر الأصناف: كل صنف مجمَّعاً بمفتاحه المطبَّع مع إحصاءاته (يُحسب من نفس البيانات).
+  Future<List<CatalogItem>> catalog() async {
+    final db = await _db.database;
+    await ensureTable(db);
+    final rows = await db.rawQuery(
+      'SELECT i.name_key AS k, i.name AS name, i.amount AS amount, '
+      'i.qty AS qty, i.unit AS unit, e.date AS date '
+      'FROM expense_items i JOIN expenses e ON e.id = i.expense_id '
+      'ORDER BY e.date DESC, i.id DESC',
+    );
+    final groups = <String, List<Map<String, Object?>>>{};
+    for (final r in rows) {
+      groups.putIfAbsent(r['k'] as String, () => []).add(r);
+    }
+    final out = <CatalogItem>[];
+    groups.forEach((k, list) {
+      final first = list.first; // الأحدث
+      double sum = 0;
+      final days = <DateTime>{};
+      for (final r in list) {
+        sum += (r['amount'] as num).toDouble();
+        final d = DateTime.tryParse(r['date'] as String);
+        if (d != null) days.add(DateTime.utc(d.year, d.month, d.day));
+      }
+      double? gap;
+      if (days.length >= 2) {
+        final sorted = days.toList()..sort();
+        gap = sorted.last.difference(sorted.first).inDays / (sorted.length - 1);
+      }
+      out.add(CatalogItem(
+        name: first['name'] as String,
+        nameKey: k,
+        count: list.length,
+        purchaseDays: days.length,
+        lastAmount: (first['amount'] as num).toDouble(),
+        avgAmount: sum / list.length,
+        totalSpent: sum,
+        lastDate: first['date'] as String,
+        avgGapDays: gap,
+        lastQty: (first['qty'] as num?)?.toDouble(),
+        lastUnit: first['unit'] as String?,
+      ));
+    });
+    return out;
+  }
+
+  /// تاريخ مشتريات صنف (الأحدث أولاً).
+  Future<List<ItemPurchase>> history(String nameKey) async {
+    final db = await _db.database;
+    await ensureTable(db);
+    final rows = await db.rawQuery(
+      'SELECT i.amount AS amount, i.qty AS qty, i.unit AS unit, e.date AS date '
+      'FROM expense_items i JOIN expenses e ON e.id = i.expense_id '
+      'WHERE i.name_key = ? ORDER BY e.date DESC, i.id DESC',
+      [nameKey],
+    );
+    return rows
+        .map((r) => ItemPurchase(
+              date: r['date'] as String,
+              amount: (r['amount'] as num).toDouble(),
+              qty: (r['qty'] as num?)?.toDouble(),
+              unit: r['unit'] as String?,
+            ))
+        .toList();
   }
 
   /// كل الصفوف (للنسخة الاحتياطية).
