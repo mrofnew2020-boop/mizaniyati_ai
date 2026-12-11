@@ -1,3 +1,4 @@
+import '../../models/expense.dart';
 import '../../models/expense_category.dart';
 
 /// سطر في تفاصيل السيناريو الثاني (تصنيف واحد).
@@ -62,6 +63,12 @@ class PaceRow {
   /// تصنيف غير منتظم بلا فترات سابقة كافية، فيُحتسب الفعلي فقط
   final bool noHistory;
 
+  /// مجموع أيام التخزين الكبيرة التي استُثنيت من تمديد الوتيرة (للنوع pace فقط).
+  final double stockup;
+
+  /// المتوقع الخام لو مُدِّد كل الفعلي بالوتيرة دون استثناء (للنوع pace فقط).
+  final double? rawProjected;
+
   const PaceRow({
     required this.name,
     required this.isFixed,
@@ -72,6 +79,8 @@ class PaceRow {
     this.mode = 'pace',
     this.history,
     this.noHistory = false,
+    this.stockup = 0,
+    this.rawProjected,
   });
 
   bool get hasCap => cap != null;
@@ -86,8 +95,14 @@ class PaceResult {
   final int elapsedDays; // الأيام المنقضية (تشمل اليوم)
   final double actualSoFar; // إجمالي ما صُرف فعلاً حتى اليوم
   final double projectedTotal; // إجمالي المتوقع في نهاية الفترة
-  final double dailyRate; // معدل الصرف اليومي للتصنيفات المتغيرة
+  final double dailyRate; // معدل الصرف اليومي للتصنيفات المتغيرة (دون التخزين)
   final List<PaceRow> rows;
+
+  /// مجموع أيام التخزين الكبيرة المستثناة من التمديد.
+  final double stockupTotal;
+
+  /// إجمالي المتوقع لو مُدِّد كل الفعلي دون استثناء التخزين.
+  final double rawProjectedTotal;
 
   const PaceResult({
     required this.totalDays,
@@ -96,13 +111,35 @@ class PaceResult {
     required this.projectedTotal,
     required this.dailyRate,
     required this.rows,
-  });
+    this.stockupTotal = 0,
+    double? rawProjectedTotal,
+  }) : rawProjectedTotal = rawProjectedTotal ?? projectedTotal;
 
   int get remainingDays => totalDays - elapsedDays;
 }
 
 class ScenarioCalculator {
   ScenarioCalculator._();
+
+  /// أقل عدد أيام صرف في التصنيف قبل الحكم على وجود تخزين (عيّنة أصغر = لا استنتاج).
+  static const int minSpendDaysForStockup = 5;
+
+  /// اليوم يُعد تخزيناً إذا بلغ هذا المضاعف من وسيط أيام الصرف في نفس التصنيف.
+  static const double stockupFactor = 2.0;
+
+  /// مجموع أيام التخزين الكبيرة في تصنيف واحد من مجاميعه اليومية.
+  static double _stockupOf(Iterable<double> daySums) {
+    final v = daySums.where((x) => x > 0).toList()..sort();
+    if (v.length < minSpendDaysForStockup) return 0;
+    final mid = v.length ~/ 2;
+    final median = v.length.isOdd ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+    if (median <= 0) return 0;
+    double sum = 0;
+    for (final x in v) {
+      if (x >= median * stockupFactor) sum += x;
+    }
+    return sum;
+  }
 
   /// لكل تصنيف له سقف: يُحتسب الأكبر بين السقف والفعلي.
   /// لكل تصنيف بلا سقف: يُحتسب الفعلي إن وُجد.
@@ -182,6 +219,9 @@ class ScenarioCalculator {
   ///     وإن لم توجد فترات سابقة يُحتسب الفعلي فقط.
   /// - ما تبقى (مؤرشف/محذوف/بلا تصنيف): الفعلي كما هو.
   /// التصنيفان once وirregular لا يدخلان في المعدل اليومي.
+  ///
+  /// عند تمرير [expenses] تُستثنى أيام التخزين الكبيرة من تمديد الوتيرة:
+  /// المتوقع = (الفعلي − التخزين) × معامل الفترة + التخزين (يُحتسب مرة واحدة).
   static PaceResult computePace({
     required List<ExpenseCategory> categories,
     required Map<int, double> categoryTotals,
@@ -191,6 +231,7 @@ class ScenarioCalculator {
     required DateTime today,
     Map<int, double> historyAvg = const {},
     int historyPeriods = 0,
+    Iterable<Expense> expenses = const [],
   }) {
     // نحسب بتواريخ UTC حتى لا يتأثر عدد الأيام بتغيير التوقيت الصيفي
     final start = DateTime.utc(periodStart.year, periodStart.month, periodStart.day);
@@ -204,8 +245,19 @@ class ScenarioCalculator {
     if (elapsed > totalDays) elapsed = totalDays;
     final factor = totalDays / elapsed;
 
+    // المجاميع اليومية لكل تصنيف (لاكتشاف أيام التخزين)
+    final daySumsByCat = <int, Map<String, double>>{};
+    for (final e in expenses) {
+      final cid = e.categoryId;
+      if (cid == null || e.amount <= 0) continue;
+      final m = daySumsByCat.putIfAbsent(cid, () => <String, double>{});
+      m[e.date] = (m[e.date] ?? 0) + e.amount;
+    }
+
     final rows = <PaceRow>[];
     double projectedTotal = 0;
+    double rawProjectedTotal = 0;
+    double stockupTotal = 0;
     double variableActual = 0;
     double activeActual = 0;
 
@@ -219,6 +271,8 @@ class ScenarioCalculator {
       String mode;
       double? history;
       var noHistory = false;
+      var stockup = 0.0;
+      double? rawProjected;
       if (cat.isFixed) {
         if (cap == null && actual <= 0) continue;
         projected = cap == null ? actual : (actual > cap ? actual : cap);
@@ -239,12 +293,18 @@ class ScenarioCalculator {
         mode = 'irregular';
       } else {
         if (actual <= 0) continue;
-        projected = actual * factor;
+        final sums = id == null ? null : daySumsByCat[id];
+        stockup = sums == null ? 0 : _stockupOf(sums.values);
+        if (stockup > actual) stockup = actual;
+        rawProjected = actual * factor;
+        projected = (actual - stockup) * factor + stockup;
         variableActual += actual;
+        stockupTotal += stockup;
         mode = 'pace';
       }
 
       projectedTotal += projected;
+      rawProjectedTotal += rawProjected ?? projected;
       rows.add(PaceRow(
         name: cat.name,
         isFixed: cat.isFixed,
@@ -255,12 +315,15 @@ class ScenarioCalculator {
         mode: mode,
         history: history,
         noHistory: noHistory,
+        stockup: stockup,
+        rawProjected: rawProjected,
       ));
     }
 
     final leftover = periodExpenseTotal - activeActual;
     if (leftover > 0.005) {
       projectedTotal += leftover;
+      rawProjectedTotal += leftover;
       rows.add(PaceRow(
         name: 'تصنيفات مؤرشفة أو أخرى',
         isFixed: false,
@@ -279,8 +342,10 @@ class ScenarioCalculator {
       elapsedDays: elapsed,
       actualSoFar: periodExpenseTotal,
       projectedTotal: projectedTotal,
-      dailyRate: variableActual / elapsed,
+      dailyRate: (variableActual - stockupTotal) / elapsed,
       rows: rows,
+      stockupTotal: stockupTotal,
+      rawProjectedTotal: rawProjectedTotal,
     );
   }
 }
