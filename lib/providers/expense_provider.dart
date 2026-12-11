@@ -3,8 +3,10 @@ import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../models/cap_status.dart';
 import '../models/expense.dart';
+import '../models/expense_item.dart';
 import '../services/category_service.dart';
 import '../services/expense_service.dart';
+import '../services/item_service.dart';
 import '../services/wallet_service.dart';
 
 class ExpenseProvider extends ChangeNotifier {
@@ -72,6 +74,7 @@ class ExpenseProvider extends ChangeNotifier {
     String? memberName,
     String? paySource,
     int? payWalletId,
+    List<ExpenseItem>? items,
   }) async {
     final id = await _service.addExpense(
       categoryId: categoryId,
@@ -84,6 +87,9 @@ class ExpenseProvider extends ChangeNotifier {
     if (paySource != null) {
       await WalletService().setExpenseSource(id, paySource, payWalletId);
     }
+    if (items != null && items.isNotEmpty) {
+      await ItemService().replaceItems(id, items);
+    }
     await load(_payDay);
     return _capStatuses[categoryId];
   }
@@ -93,8 +99,12 @@ class ExpenseProvider extends ChangeNotifier {
     await load(_payDay);
   }
 
-  Future<void> updateExpense(Expense e) async {
+  /// items = null: لا تغيير في الأصناف. قائمة (حتى الفارغة): تستبدل أصناف المصروف.
+  Future<void> updateExpense(Expense e, {List<ExpenseItem>? items}) async {
     await _service.updateExpense(e);
+    if (items != null && e.id != null) {
+      await ItemService().replaceItems(e.id!, items);
+    }
     await load(_payDay);
   }
 }
