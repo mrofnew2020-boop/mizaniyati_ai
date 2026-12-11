@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/db/database_helper.dart';
 import '../core/utils/date_helper.dart';
 import '../models/expense.dart';
+import 'basket_service.dart';
 import 'item_service.dart';
 
 enum ImportStatus { fresh, duplicate, suspect }
@@ -57,6 +58,11 @@ class ExportImportService {
       data['expense_items'] = await ItemService().allRows();
     } catch (_) {
       // فشل قراءة الأصناف لا يمنع بقية النسخة
+    }
+    try {
+      data['basket_items'] = await BasketService().allRows();
+    } catch (_) {
+      // فشل قراءة السلة لا يمنع بقية النسخة
     }
     return data;
   }
@@ -174,7 +180,9 @@ class ExportImportService {
         await db.transaction((txn) async {
           // مسح البيانات القديمة (لتفادي التعارض)
           await ItemService.ensureTable(txn);
+          await BasketService.ensureTable(txn);
           await txn.delete('expense_items');
+          await txn.delete('basket_items');
           await txn.delete('cash_transfers');
           await txn.delete('balance_checkpoints');
           await txn.delete('expense_wallet_balances');
@@ -203,9 +211,12 @@ class ExportImportService {
           for (final row in (map['expenses'] as List)) {
             await txn.insert('expenses', Map<String, dynamic>.from(row));
           }
-          // أصناف المصروفات: النسخ القديمة لا تحتويها
+          // أصناف المصروفات وسلة التسوق: النسخ القديمة لا تحتويها
           for (final row in ((map['expense_items'] as List?) ?? const [])) {
             await txn.insert('expense_items', Map<String, dynamic>.from(row));
+          }
+          for (final row in ((map['basket_items'] as List?) ?? const [])) {
+            await txn.insert('basket_items', Map<String, dynamic>.from(row));
           }
           // المحافظ وأرصدتها: النسخ القديمة لا تحتويها، فنعيد المحافظ الأربع الافتراضية
           final walletRows = (map['wallets'] as List?) ?? const [];
