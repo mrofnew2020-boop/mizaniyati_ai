@@ -7,6 +7,7 @@ import '../core/utils/date_helper.dart';
 import '../models/expense.dart';
 import 'basket_service.dart';
 import 'item_service.dart';
+import 'offer_service.dart';
 
 enum ImportStatus { fresh, duplicate, suspect }
 
@@ -63,6 +64,11 @@ class ExportImportService {
       data['basket_items'] = await BasketService().allRows();
     } catch (_) {
       // فشل قراءة السلة لا يمنع بقية النسخة
+    }
+    try {
+      data['offers'] = await OfferService().allRows();
+    } catch (_) {
+      // فشل قراءة العروض لا يمنع بقية النسخة
     }
     return data;
   }
@@ -181,8 +187,10 @@ class ExportImportService {
           // مسح البيانات القديمة (لتفادي التعارض)
           await ItemService.ensureTable(txn);
           await BasketService.ensureTable(txn);
+          await OfferService.ensureTable(txn);
           await txn.delete('expense_items');
           await txn.delete('basket_items');
+          await txn.delete('offers');
           await txn.delete('cash_transfers');
           await txn.delete('balance_checkpoints');
           await txn.delete('expense_wallet_balances');
@@ -211,12 +219,15 @@ class ExportImportService {
           for (final row in (map['expenses'] as List)) {
             await txn.insert('expenses', Map<String, dynamic>.from(row));
           }
-          // أصناف المصروفات وسلة التسوق: النسخ القديمة لا تحتويها
+          // أصناف المصروفات وسلة التسوق والعروض: النسخ القديمة لا تحتويها
           for (final row in ((map['expense_items'] as List?) ?? const [])) {
             await txn.insert('expense_items', Map<String, dynamic>.from(row));
           }
           for (final row in ((map['basket_items'] as List?) ?? const [])) {
             await txn.insert('basket_items', Map<String, dynamic>.from(row));
+          }
+          for (final row in ((map['offers'] as List?) ?? const [])) {
+            await txn.insert('offers', Map<String, dynamic>.from(row));
           }
           // المحافظ وأرصدتها: النسخ القديمة لا تحتويها، فنعيد المحافظ الأربع الافتراضية
           final walletRows = (map['wallets'] as List?) ?? const [];
