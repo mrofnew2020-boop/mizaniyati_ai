@@ -147,6 +147,16 @@ class BasketService {
     await db.delete('basket_items', where: 'checked = 1');
   }
 
+  /// يحذف البنود التي مفاتيح أسمائها في [keys] (بعد تسجيلها كمصروف).
+  Future<void> removeByKeys(Set<String> keys) async {
+    if (keys.isEmpty) return;
+    final db = await _db.database;
+    await ensureTable(db);
+    for (final k in keys) {
+      await db.delete('basket_items', where: 'name_key = ?', whereArgs: [k]);
+    }
+  }
+
   Future<void> clear() async {
     final db = await _db.database;
     await ensureTable(db);
@@ -180,18 +190,4 @@ class BasketService {
       final since = t
           .difference(DateTime(last.year, last.month, last.day))
           .inDays;
-      final threshold = gap * dueRatio;
-      if (since + horizonDays >= threshold) {
-        out.add(DueItem(
-          item: c,
-          daysSince: since,
-          gap: gap,
-          dueNow: since >= threshold,
-        ));
-      }
-    }
-    out.sort((a, b) =>
-        (b.daysSince / b.gap).compareTo(a.daysSince / a.gap));
-    return out;
-  }
-}
+      final threshold = gap * dueRati
