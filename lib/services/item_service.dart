@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../core/db/database_helper.dart';
+import '../core/utils/date_helper.dart';
 import '../models/expense_item.dart';
 
 /// اقتراح صنف من مشتريات سابقة (آخر سعر وآخر كمية).
@@ -63,6 +64,23 @@ class ItemPurchase {
   });
 }
 
+/// نسبة ما اشتريته من قائمة السلة مقابل ما اشتريته خارجها (آخر فترة).
+class PlannedStats {
+  final double plannedAmount;
+  final double outAmount;
+  final int plannedCount;
+  final int outCount;
+  const PlannedStats({
+    required this.plannedAmount,
+    required this.outAmount,
+    required this.plannedCount,
+    required this.outCount,
+  });
+  int get totalCount => plannedCount + outCount;
+  double get totalAmount => plannedAmount + outAmount;
+  double get outShare => totalAmount > 0 ? outAmount / totalAmount : 0;
+}
+
 /// أصناف المصروفات. الجدول يُنشأ عند أول استخدام (CREATE TABLE IF NOT EXISTS)
 /// دون تغيير إصدار قاعدة البيانات، فلا ترقية ولا مخاطرة على البيانات الحالية.
 class ItemService {
@@ -80,9 +98,15 @@ class ItemService {
         qty REAL,
         unit TEXT,
         amount REAL NOT NULL,
+        planned INTEGER,
         FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE
       )
     ''');
+    // ترقية الجدول الموجود: عمود planned (null/1/0) أُضيف لاحقاً
+    final cols = await db.rawQuery('PRAGMA table_info(expense_items)');
+    if (!cols.any((c) => c['name'] == 'planned')) {
+      await db.execute('ALTER TABLE expense_items ADD COLUMN planned INTEGER');
+    }
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_items_expense ON expense_items(expense_id)');
     await db.execute(
@@ -216,6 +240,36 @@ class ItemService {
               unit: r['unit'] as String?,
             ))
         .toList();
+  }
+
+  /// إحصاء المشتريات من القائمة وخارجها خلال آخر [days] يوماً
+  /// (تُحتسب فقط أصناف المصروفات المسجّلة عبر «انتهيت» من السلة).
+  Future<PlannedStats> plannedStats({int days = 30}) async {
+    final db = await _db.database;
+    await ensureTable(db);
+    final since =
+        DateHelper.toDbDate(DateTime.now().subtract(Duration(days: days)));
+    final rows = await db.rawQuery(
+      'SELECT i.planned AS planned, SUM(i.amount) AS total, COUNT(*) AS n '
+      'FROM expense_items i JOIN expenses e ON e.id = i.expense_id '
+      'WHERE i.planned IS NOT NULL AND e.date >= ? GROUP BY i.planned',
+      [since],
+    );
+    double pAmt = 0, oAmt = 0;
+    int pN = 0, oN = 0;
+    for (final r in rows) {
+      final total = (r['total'] as num?)?.toDouble() ?? 0;
+      final n = (r['n'] as num?)?.toInt() ?? 0;
+      if ((r['planned'] as num).toInt() == 1) {
+        pAmt = total;
+        pN = n;
+      } else {
+        oAmt = total;
+        oN = n;
+      }
+    }
+    return PlannedStats(
+        plannedAmount: pAmt, outAmount: oAmt, plannedCount: pN, outCount: oN);
   }
 
   /// كل الصفوف (للنسخة الاحتياطية).
