@@ -10,6 +10,9 @@ class ExpenseItem {
   final String? unit; // اختياري (كيلو، علبة، ...)
   final double amount;
 
+  /// null = لا معلومة، true = من سلة التسوق، false = اشتُري خارج قائمة السلة.
+  final bool? planned;
+
   ExpenseItem({
     this.id,
     this.expenseId,
@@ -18,6 +21,7 @@ class ExpenseItem {
     this.qty,
     this.unit,
     required this.amount,
+    this.planned,
   }) : nameKey = nameKey ?? normalizeName(name);
 
   static String normalizeName(String s) {
@@ -38,6 +42,7 @@ class ExpenseItem {
         'qty': qty,
         'unit': unit,
         'amount': amount,
+        'planned': planned == null ? null : (planned! ? 1 : 0),
       };
 
   factory ExpenseItem.fromMap(Map<String, dynamic> m) => ExpenseItem(
@@ -48,5 +53,6 @@ class ExpenseItem {
         qty: (m['qty'] as num?)?.toDouble(),
         unit: m['unit'] as String?,
         amount: (m['amount'] as num).toDouble(),
+        planned: m['planned'] == null ? null : (m['planned'] as num).toInt() == 1,
       );
 }
