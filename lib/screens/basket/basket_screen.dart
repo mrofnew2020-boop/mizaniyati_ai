@@ -9,6 +9,7 @@ import '../../providers/category_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../services/basket_service.dart';
 import '../../services/item_service.dart';
+import '../shared/widgets/expense_entry_sheet.dart';
 
 String _fmt(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -46,6 +47,7 @@ class _BasketScreenState extends State<BasketScreen> {
 
   List<BasketItem> _items = [];
   List<CatalogItem> _catalog = [];
+  PlannedStats? _stats;
   bool _loading = true;
   int _horizon = 7; // مدى التوقع: 7 أسبوعية، 30 شهرية
   String _pickerQuery = ''; // بحث نافذة «من الدفتر» (خارج builder حتى لا يُصفَّر)
@@ -61,12 +63,45 @@ class _BasketScreenState extends State<BasketScreen> {
   Future<void> _load() async {
     final items = await _svc.items();
     final catalog = await _itemSvc.catalog();
+    final stats = await _itemSvc.plannedStats(days: 30);
     if (!mounted) return;
     setState(() {
       _items = items;
       _catalog = catalog;
+      _stats = stats;
       _loading = false;
     });
+  }
+
+  /// «انتهيت»: يفتح شاشة المصروف معبّأة بالأصناف المشطوبة، وبعد الحفظ تُزال من السلة.
+  Future<void> _finish() async {
+    final checked = _items.where((i) => i.checked).toList();
+    if (checked.isEmpty) return;
+    final grocery = _groceryCat(context.read<CategoryProvider>().categories);
+    final draft = ExpenseDraft(
+      items: checked
+          .map((i) => ExpenseItem(
+                name: i.name,
+                amount: i.amount,
+                qty: i.qty,
+                unit: i.unit,
+              ))
+          .toList(),
+      basketKeys: _items.map((i) => i.nameKey).toSet(),
+      categoryId: grocery?.id,
+    );
+    final result = await ExpenseEntrySheet.show(context, draft: draft);
+    if (result == null || !mounted) return;
+    // نُزيل من السلة المشطوب الذي حُفظ فعلاً (ما حُذف من الشاشة يبقى في السلة)
+    final bought = checked
+        .map((i) => i.nameKey)
+        .where(result.savedItemKeys.contains)
+        .toSet();
+    await _svc.removeByKeys(bought);
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل المصروف وإزالة ما اشتريته من السلة')));
   }
 
   ExpenseCategory? _groceryCat(List<ExpenseCategory> cats) {
@@ -388,6 +423,21 @@ class _BasketScreenState extends State<BasketScreen> {
                         'السلة فارغة. أضف صنفاً من زر «صنف»، أو من الدفتر، أو من المقترحات بالأسفل.')
                   else
                     ..._items.map(_itemRow),
+                  if (checkedCount > 0) ...[
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _finish,
+                        icon: const Icon(Icons.receipt_long, size: 18),
+                        label: Text('انتهيت: سجّل مصروف المشطوب ($checkedCount)'),
+                      ),
+                    ),
+                  ],
+                  if (_stats != null) ...[
+                    const SizedBox(height: 14),
+                    _statsCard(_stats!),
+                  ],
                   const SizedBox(height: 22),
                   Row(
                     children: [
@@ -492,6 +542,31 @@ class _BasketScreenState extends State<BasketScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _statsCard(PlannedStats s) {
+    final small = s.totalCount < 5;
+    String text;
+    if (s.totalCount == 0) {
+      text = 'آخر 30 يوماً: لا مشتريات مسجّلة عبر «انتهيت» بعد، فلا مقارنة بين ما خططتَ له وما اشتريته.';
+    } else if (small) {
+      text = 'آخر 30 يوماً: ${s.totalCount} صنف فقط مسجّل عبر «انتهيت»، وهي عيّنة صغيرة لا يُبنى عليها حكم.';
+    } else {
+      text = 'آخر 30 يوماً: من القائمة ${_fmt(s.plannedAmount)} (${s.plannedCount} صنف) · '
+          'خارج القائمة ${_fmt(s.outAmount)} (${s.outCount} صنف) = '
+          '${(s.outShare * 100).round()}% من المبلغ خارج ما خططتَ له.';
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pal.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: pal.primaryBlue.withOpacity(0.25)),
+      ),
+      child: Text(text,
+          style: TextStyle(color: pal.textSecondary, fontSize: 12, height: 1.7)),
     );
   }
 
