@@ -18,6 +18,7 @@ import '../../import/import_review_screen.dart';
 import '../../income/income_screen.dart';
 import '../../inventory/inventory_screen.dart';
 import '../../items/items_catalog_screen.dart';
+import '../../offers/offers_screen.dart';
 import '../../profile/profile_screen.dart';
 import '../../recorder/my_wallet_screen.dart';
 import '../../reminders/reminders_screen.dart';
@@ -122,6 +123,7 @@ class AppDrawer extends StatelessWidget {
                           _item(context, icon: Icons.history, label: 'سجل المصروفات', screen: const ExpenseHistoryScreen()),
                           _item(context, icon: Icons.shopping_basket_outlined, label: 'دفتر الأصناف', screen: const ItemsCatalogScreen()),
                           _item(context, icon: Icons.playlist_add_check, label: 'سلة التسوق', screen: const BasketScreen()),
+                          _item(context, icon: Icons.local_offer_outlined, label: 'العروض', screen: const OffersScreen()),
                           _item(context, icon: Icons.fact_check_outlined, label: 'الجرد', screen: const InventoryScreen()),
                           _item(context, icon: Icons.account_balance_wallet_outlined, label: 'النقدية والمحافظ', screen: const CashWalletsScreen()),
                           _item(context, icon: Icons.ios_share, label: 'تصدير المحافظ للمسجّل', onTap: () => _shareWallets(context)),
