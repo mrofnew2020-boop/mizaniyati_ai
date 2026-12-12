@@ -19,7 +19,27 @@ import '../../../services/wallet_service.dart';
 class ExpenseSaveResult {
   final CapStatus? status;
   final String categoryName;
-  const ExpenseSaveResult({required this.status, required this.categoryName});
+
+  /// مفاتيح أسماء الأصناف التي حُفظت فعلاً (لإزالتها من السلة بعد «انتهيت»).
+  final Set<String> savedItemKeys;
+  const ExpenseSaveResult({
+    required this.status,
+    required this.categoryName,
+    this.savedItemKeys = const {},
+  });
+}
+
+/// مسودة مصروف قادمة من سلة التسوق (زر «انتهيت»): أصناف مشطوبة بأسعارها المقدَّرة،
+/// ومفاتيح كل أصناف السلة لوسم ما يُضاف خارجها بـ«خارج القائمة».
+class ExpenseDraft {
+  final List<ExpenseItem> items;
+  final Set<String> basketKeys;
+  final int? categoryId;
+  const ExpenseDraft({
+    required this.items,
+    required this.basketKeys,
+    this.categoryId,
+  });
 }
 
 /// نافذة إضافة/تعديل مصروف (للمدير والمسجِّل).
@@ -30,7 +50,7 @@ class ExpenseEntrySheet {
 
   /// existing = null للإضافة، وإلا للتعديل. ترجع null إذا أُغلقت دون حفظ.
   static Future<ExpenseSaveResult?> show(BuildContext context,
-      {Expense? existing}) {
+      {Expense? existing, ExpenseDraft? draft}) {
     final pal = context.palette;
     final cats = context.read<CategoryProvider>().categories;
     if (cats.isEmpty) return Future.value(null);
@@ -50,6 +70,7 @@ class ExpenseEntrySheet {
         showCash: appState.isManager,
         recorderWalletId: appState.isRecorder ? appState.myWalletId : null,
         existing: existing,
+        draft: draft,
       ),
     );
   }
@@ -63,6 +84,7 @@ class _EntryBody extends StatefulWidget {
   final bool showCash;
   final int? recorderWalletId; // محفظة المسجّل (null = ليست في وضع المسجّل)
   final Expense? existing;
+  final ExpenseDraft? draft; // مسودة من سلة التسوق (للإضافة فقط)
 
   const _EntryBody({
     required this.pal,
@@ -72,6 +94,7 @@ class _EntryBody extends StatefulWidget {
     required this.showCash,
     required this.recorderWalletId,
     required this.existing,
+    required this.draft,
   });
 
   @override
@@ -150,6 +173,8 @@ class _EntryBodyState extends State<_EntryBody> {
     }
     if (widget.showCash || _recMode) _loadWallets();
     _rows.add(_ItemRow());
+    final d = widget.draft;
+    if (d != null && !_isEdit) _applyDraft(d);
     if (_isEdit) {
       _loadExistingSource();
       _loadExistingItems();
@@ -194,7 +219,10 @@ class _EntryBodyState extends State<_EntryBody> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final id = prefs.getInt(_lastCatKey);
-      if (mounted && id != null && id != _catId &&
+      if (mounted &&
+          widget.draft?.categoryId == null &&
+          id != null &&
+          id != _catId &&
           widget.cats.any((c) => c.id == id)) {
         setState(() => _catId = id);
       }
@@ -314,11 +342,17 @@ class _EntryBodyState extends State<_EntryBody> {
         return;
       }
       final u = r.unit.text.trim();
+      // وسم «من القائمة / خارجها» فقط عند الإنهاء من السلة، وإلا نُبقي القيمة المحفوظة
+      final draft = widget.draft;
+      final bool? planned = draft != null
+          ? draft.basketKeys.contains(ExpenseItem.normalizeName(n))
+          : r.planned;
       items.add(ExpenseItem(
         name: n,
         amount: a,
         qty: _parse(r.qty.text),
         unit: u.isEmpty ? null : u,
+        planned: planned,
       ));
     }
     final itemsSum = items.fold<double>(0, (s, i) => s + i.amount);
@@ -406,10 +440,53 @@ class _EntryBodyState extends State<_EntryBody> {
 
     if (!mounted) return;
     Navigator.pop(
-        context, ExpenseSaveResult(status: status, categoryName: cat.name));
+        context,
+        ExpenseSaveResult(
+          status: status,
+          categoryName: cat.name,
+          savedItemKeys: items.map((i) => i.nameKey).toSet(),
+        ));
   }
 
   // ---------- تفصيل الأصناف ----------
+
+  // يملأ الشاشة من مسودة السلة: أصنافها وأسعارها المقدَّرة وتصنيف البقالة
+  void _applyDraft(ExpenseDraft d) {
+    for (final r in _rows) {
+      r.dispose();
+    }
+    _rows.clear();
+    for (final it in d.items) {
+      final r = _ItemRow();
+      r.name.text = it.name;
+      if (it.amount > 0) r.amount.text = _fmt(it.amount);
+      if (it.qty != null) {
+        r.qty.text = _fmt(it.qty!);
+        r.showQty = true;
+      }
+      r.unit.text = it.unit ?? '';
+      if ((it.unit ?? '').isNotEmpty) r.showQty = true;
+      _rows.add(r);
+    }
+    _rows.add(_ItemRow());
+    if (d.categoryId != null && widget.cats.any((c) => c.id == d.categoryId)) {
+      _catId = d.categoryId;
+    }
+    _itemsToggle = true;
+    final sum = _itemsSum();
+    if (sum > 0) {
+      _amountCtrl.text = _fmt(sum);
+      _amountAuto = true;
+    }
+  }
+
+  /// صنف كُتب في الشاشة وهو ليس من أصناف السلة (عند الإنهاء من السلة فقط).
+  bool _isOutOfList(_ItemRow r) {
+    final d = widget.draft;
+    if (d == null) return false;
+    final n = r.name.text.trim();
+    return n.isNotEmpty && !d.basketKeys.contains(ExpenseItem.normalizeName(n));
+  }
 
   bool get _itemsOpen {
     if (_itemsToggle != null) return _itemsToggle!;
@@ -439,6 +516,7 @@ class _EntryBodyState extends State<_EntryBody> {
             }
             r.unit.text = it.unit ?? '';
             if ((it.unit ?? '').isNotEmpty) r.showQty = true;
+            r.planned = it.planned;
             return r;
           }));
         _itemsToggle ??= true;
@@ -570,10 +648,28 @@ class _EntryBodyState extends State<_EntryBody> {
             if (sum > 0 && amount != null && amount > sum + 0.001)
               Text('غير مفصّل: ${_fmt(amount - sum)}',
                   style: TextStyle(color: pal.textMuted, fontSize: 12)),
+            if (widget.draft != null) ..._outOfListSummary(),
           ],
         ],
       ),
     );
+  }
+
+  List<Widget> _outOfListSummary() {
+    final outRows = _rows.where(_isOutOfList).toList();
+    if (outRows.isEmpty) return [];
+    double outSum = 0;
+    for (final r in outRows) {
+      final a = _parse(r.amount.text);
+      if (a != null && a > 0) outSum += a;
+    }
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text('خارج قائمة السلة: ${outRows.length} · ${_fmt(outSum)}',
+            style: TextStyle(color: pal.warning, fontSize: 12)),
+      ),
+    ];
   }
 
   Widget _itemRowWidget(_ItemRow r) {
@@ -588,7 +684,10 @@ class _EntryBodyState extends State<_EntryBody> {
                 flex: 3,
                 child: TextField(
                   controller: r.name,
-                  onChanged: (_) => _onItemNameChanged(r),
+                  onChanged: (_) {
+                    _onItemNameChanged(r);
+                    setState(() {});
+                  },
                   decoration: const InputDecoration(
                       hintText: 'الصنف', isDense: true),
                 ),
@@ -647,6 +746,12 @@ class _EntryBodyState extends State<_EntryBody> {
                   ),
                 ],
               ),
+            ),
+          if (_isOutOfList(r))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('خارج القائمة',
+                  style: TextStyle(color: pal.warning, fontSize: 11)),
             ),
           if (r.sugg.isNotEmpty)
             Padding(
@@ -952,6 +1057,7 @@ class _ItemRow {
   final TextEditingController qty = TextEditingController();
   final TextEditingController unit = TextEditingController();
   bool showQty = false;
+  bool? planned; // قيمة محفوظة لصنف موجود (تُحفظ كما هي عند التعديل)
   List<ItemSuggestion> sugg = [];
   Timer? timer;
 
