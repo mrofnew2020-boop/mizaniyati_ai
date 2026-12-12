@@ -190,26 +190,18 @@ class BasketService {
       final since = t
           .difference(DateTime(last.year, last.month, last.day))
           .inDays;
-      if (since < 0) continue;
-
       final threshold = gap * dueRatio;
-      final dueNow = since >= threshold;
-      final dueWithinHorizon = since + horizonDays >= threshold;
-      if (!dueWithinHorizon) continue;
-
-      out.add(DueItem(
-        item: c,
-        daysSince: since,
-        gap: gap,
-        dueNow: dueNow,
-      ));
+      if (since + horizonDays >= threshold) {
+        out.add(DueItem(
+          item: c,
+          daysSince: since,
+          gap: gap,
+          dueNow: since >= threshold,
+        ));
+      }
     }
-
-    out.sort((a, b) {
-      if (a.dueNow != b.dueNow) return a.dueNow ? -1 : 1;
-      final aRemaining = a.gap * dueRatio - a.daysSince;
-      final bRemaining = b.gap * dueRatio - b.daysSince;
-      return aRemaining.compareTo(bRemaining);
-    });
+    out.sort((a, b) =>
+        (b.daysSince / b.gap).compareTo(a.daysSince / a.gap));
     return out;
   }
+}
